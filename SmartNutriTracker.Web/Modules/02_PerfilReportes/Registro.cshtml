@@ -1,0 +1,167 @@
+@page "/Modules/02_PerfilReportes/Registro"
+@model SmartNutriTracker.Web.Modules.PerfilReportes.RegistroModel
+@using System.Globalization
+@using SmartNutriTracker.Web.Modules.PerfilReportes.Models
+@using SmartNutriTracker.Web.Modules.PerfilReportes.Services
+@{
+    Layout = "/Pages/Shared/_Layout.cshtml";
+    ViewData["Title"] = "Registro de estudiantes";
+    var inputCls = "w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500";
+    var labelCls = "block text-xs font-bold text-slate-700 mb-1";
+    var errCls = "text-red-600 text-xs";
+}
+
+<div class="space-y-6">
+    <div>
+        <a href="/Modules/02_PerfilReportes" class="text-xs font-semibold text-emerald-700 hover:underline">&larr; Volver al módulo</a>
+        <span class="block mt-2 text-[11px] font-bold text-emerald-700">HU-08</span>
+        <h1 class="text-2xl font-extrabold text-slate-900">Registro de estudiantes</h1>
+        <p class="text-sm text-slate-500">Al registrar al estudiante se crea su ficha y su primera medición (IMC) en el historial nutricional.</p>
+    </div>
+
+    @if (!string.IsNullOrEmpty(Model.Mensaje))
+    {
+        <div class="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-sm text-emerald-900 font-semibold">✅ @Model.Mensaje</div>
+    }
+
+    <div class="grid grid-cols-1 xl:grid-cols-5 gap-6">
+        <form method="post" class="xl:col-span-2 bg-white rounded-3xl p-6 border border-slate-200 shadow-sm space-y-4">
+            <div asp-validation-summary="All" class="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700"></div>
+
+            <div>
+                <label class="@labelCls" for="Input_NombreCompleto">Nombre completo</label>
+                <input asp-for="Input.NombreCompleto" class="@inputCls" />
+                <span asp-validation-for="Input.NombreCompleto" class="@errCls"></span>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="@labelCls" for="Input_Documento">Documento (CI)</label>
+                    <input asp-for="Input.Documento" class="@inputCls" />
+                    <span asp-validation-for="Input.Documento" class="@errCls"></span>
+                </div>
+                <div>
+                    <label class="@labelCls" for="Input_Curso">Curso</label>
+                    <input asp-for="Input.Curso" class="@inputCls" placeholder="5to B" />
+                    <span asp-validation-for="Input.Curso" class="@errCls"></span>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="@labelCls" for="Input_FechaNacimiento">Fecha de nacimiento</label>
+                    <input type="date" id="Input_FechaNacimiento" name="Input.FechaNacimiento"
+                           value="@(Model.Input.FechaNacimiento?.ToString("yyyy-MM-dd"))" class="@inputCls" />
+                    <span asp-validation-for="Input.FechaNacimiento" class="@errCls"></span>
+                </div>
+                <div>
+                    <label class="@labelCls" for="Input_Sexo">Sexo</label>
+                    <select id="Input_Sexo" name="Input.Sexo" class="@inputCls">
+                        <option value="">Selecciona...</option>
+                        @foreach (var s in CatalogosPerfil.Sexos)
+                        {
+                            <option value="@s" selected="@(Model.Input.Sexo == s)">@s</option>
+                        }
+                    </select>
+                    <span asp-validation-for="Input.Sexo" class="@errCls"></span>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="@labelCls" for="Input_PesoKg">Peso (kg)</label>
+                    <input type="number" step="0.1" min="10" max="200" id="Input_PesoKg" name="Input.PesoKg"
+                           value="@(Model.Input.PesoKg?.ToString(CultureInfo.InvariantCulture))" class="@inputCls" />
+                    <span asp-validation-for="Input.PesoKg" class="@errCls"></span>
+                </div>
+                <div>
+                    <label class="@labelCls" for="Input_TallaCm">Talla (cm)</label>
+                    <input type="number" step="0.1" min="80" max="230" id="Input_TallaCm" name="Input.TallaCm"
+                           value="@(Model.Input.TallaCm?.ToString(CultureInfo.InvariantCulture))" class="@inputCls" />
+                    <span asp-validation-for="Input.TallaCm" class="@errCls"></span>
+                </div>
+            </div>
+
+            <div>
+                <label class="@labelCls" for="Input_Objetivo">Objetivo nutricional</label>
+                <select id="Input_Objetivo" name="Input.Objetivo" class="@inputCls">
+                    <option value="">Selecciona...</option>
+                    @foreach (var o in CatalogosPerfil.Objetivos)
+                    {
+                        <option value="@o" selected="@(Model.Input.Objetivo == o)">@o</option>
+                    }
+                </select>
+                <span asp-validation-for="Input.Objetivo" class="@errCls"></span>
+            </div>
+
+            <div>
+                <label class="@labelCls" for="Input_Observaciones">Observaciones (opcional)</label>
+                <textarea asp-for="Input.Observaciones" rows="2" class="@inputCls"></textarea>
+            </div>
+
+            <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+                <p class="text-xs font-bold text-slate-800">🔑 Cuenta de acceso (opcional)</p>
+                <p class="text-[11px] text-slate-500">
+                    Con un correo, el estudiante podrá iniciar sesión y ver/editar su perfil. Si el correo ya existe como Estudiante, solo se vincula.
+                </p>
+                <div>
+                    <label class="@labelCls" for="Input_Email">Correo del estudiante</label>
+                    <input asp-for="Input.Email" type="email" class="@inputCls" />
+                    <span asp-validation-for="Input.Email" class="@errCls"></span>
+                </div>
+                <div>
+                    <label class="@labelCls" for="Input_PasswordTemporal">Contraseña temporal (si el correo es nuevo)</label>
+                    <input asp-for="Input.PasswordTemporal" type="password" autocomplete="new-password" class="@inputCls" />
+                    <span asp-validation-for="Input.PasswordTemporal" class="@errCls"></span>
+                </div>
+            </div>
+
+            <button type="submit" class="w-full px-4 py-2.5 rounded-xl bg-[#059669] hover:bg-[#047857] text-white text-sm font-bold transition">
+                Registrar estudiante
+            </button>
+        </form>
+
+        <div class="xl:col-span-3 bg-white rounded-3xl p-6 border border-slate-200 shadow-sm">
+            <h2 class="font-extrabold text-slate-900 mb-3">Estudiantes registrados (@Model.Estudiantes.Count)</h2>
+
+            @if (Model.Estudiantes.Count == 0)
+            {
+                <p class="text-sm text-slate-500">Todavía no hay estudiantes registrados.</p>
+            }
+            else
+            {
+                <div class="overflow-x-auto">
+                    <table class="w-full text-xs">
+                        <thead>
+                            <tr class="text-left text-slate-500 border-b border-slate-200">
+                                <th class="py-2 pr-3">Estudiante</th>
+                                <th class="py-2 pr-3">Curso</th>
+                                <th class="py-2 pr-3">IMC</th>
+                                <th class="py-2 pr-3">Estado</th>
+                                <th class="py-2"></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var e in Model.Estudiantes)
+                            {
+                                <tr class="border-b border-slate-100">
+                                    <td class="py-2 pr-3 font-semibold text-slate-800">@e.Nombre</td>
+                                    <td class="py-2 pr-3">@e.Curso</td>
+                                    <td class="py-2 pr-3">@e.Imc.ToString("0.0")</td>
+                                    <td class="py-2 pr-3">
+                                        <span class="px-2 py-0.5 rounded-md border font-bold @CalculosNutricionales.ClasesClasificacion(e.Clasificacion)">@e.Clasificacion</span>
+                                    </td>
+                                    <td class="py-2 text-right whitespace-nowrap">
+                                        <a class="text-emerald-700 font-bold hover:underline" href="/Modules/02_PerfilReportes/Perfil/@e.Id">Ver</a>
+                                        &bull;
+                                        <a class="text-emerald-700 font-bold hover:underline" href="/Modules/02_PerfilReportes/Editar/@e.Id">Editar</a>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+</div>

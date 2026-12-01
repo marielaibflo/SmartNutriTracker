@@ -1,0 +1,176 @@
+@page "/Modules/03_Alimentos/Estudiantes"
+@model SmartNutriTracker.Web.Modules.Alimentos.Estudiantes.IndexModel
+@using SmartNutriTracker.Web.Modules.Alimentos
+@{
+    Layout = "/Pages/Shared/_Layout.cshtml";
+    ViewData["Title"] = "Estudiantes · Evaluación nutricional";
+    var chips = new[] {
+        ((string?)null, "Todos"), ("pendientes", "Pendientes"), ("sin-evaluar", "Sin evaluación"), ("borrador", "Borradores"),
+        ("delgadez", "Delgadez"), ("normal", "Normal"), ("exceso", "Sobrepeso / Obesidad") };
+}
+
+<partial name="/Modules/03_Alimentos/Shared/_NavModulo.cshtml" />
+
+<div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-6">
+    <div>
+        <p class="text-xs text-slate-500"><a href="/Dashboard" class="hover:underline">Dashboard</a> / Estudiantes</p>
+        <h1 class="text-3xl font-extrabold text-[#1a2a4a] mt-1">Estudiantes</h1>
+        <p class="text-sm text-slate-500 mt-1">
+            El nutricionista registra la evaluación (medidas y hábitos), confirma el diagnóstico y arma menús adaptados.
+            Las fichas las crea el Equipo 2 (Perfil y Reportes).
+        </p>
+    </div>
+    @if (User.IsInRole("Admin"))
+    {
+    <a href="/Modules/03_Alimentos/Estudiantes/Cuentas" class="px-4 py-2 rounded-lg text-sm font-semibold border border-emerald-600 text-emerald-700 bg-white hover:bg-emerald-50 whitespace-nowrap">Cuentas y códigos de activación</a>
+    }
+</div>
+
+<!-- Resumen -->
+<div class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-5">
+    @foreach (var (f, texto, color) in new[] {
+        ((string?)null, "Estudiantes", "#1a2a4a"), ("sin-evaluar", "Sin evaluación", "#64748b"),
+        ("delgadez", "Delgadez", "#0ea5e9"), ("normal", "Normal", "#22c55e"), ("exceso", "Sobrepeso / Obesidad", "#ef4444") })
+    {
+        <a href="@Model.Url(f)" class="rounded-xl border bg-white p-4 shadow-sm hover:border-[#3b82f6] transition @(Model.Filtro == f ? "border-[#3b82f6] ring-2 ring-blue-100" : "border-slate-200")">
+            <p class="text-xs font-semibold text-slate-500">@texto</p>
+            <p class="text-2xl font-extrabold" style="color:@color">@Model.Contar(f ?? "")</p>
+        </a>
+    }
+</div>
+
+<form method="get" id="formEst" class="flex flex-col lg:flex-row gap-3 lg:items-center">
+    @if (!string.IsNullOrEmpty(Model.Filtro)) { <input type="hidden" name="filtro" value="@Model.Filtro" /> }
+    <div class="relative flex-1">
+        <span class="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400">🔍</span>
+        <input type="search" name="buscar" id="buscarEst" value="@Model.Buscar" autocomplete="off" placeholder="Buscar por nombre, curso o documento..."
+               class="w-full rounded-xl bg-[#f3f4f6] border border-transparent focus:border-[#3b82f6] focus:bg-white pl-11 pr-4 py-3 text-sm outline-none transition" />
+    </div>
+    <div class="flex flex-wrap gap-2">
+        @foreach (var (f, texto) in chips)
+        {
+            <a href="@Model.Url(f)" class="px-4 py-1.5 rounded-full text-sm font-semibold transition @(Model.Filtro == f ? "bg-[#3b82f6] text-white" : "text-slate-600 hover:bg-slate-100")">@texto</a>
+        }
+    </div>
+</form>
+
+<div class="mt-5 overflow-x-auto lg:overflow-visible rounded-xl border border-slate-200 bg-white shadow-sm">
+    <table class="w-full min-w-[980px] text-sm">
+        <thead>
+            <tr class="bg-[#1a2a4a] text-white text-[11px] uppercase tracking-wider">
+                <th class="text-left font-bold px-4 py-3">Estudiante</th>
+                <th class="text-left font-bold px-4 py-3">Última evaluación</th>
+                <th class="text-left font-bold px-4 py-3">Estado nutricional (OMS)</th>
+                <th class="text-left font-bold px-4 py-3 w-[14%]">Hábitos</th>
+                <th class="text-left font-bold px-4 py-3">Requerimiento</th>
+                <th class="text-center font-bold px-4 py-3">Menús</th>
+                <th class="text-right font-bold px-4 py-3">Acciones</th>
+            </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+            @if (Model.Estudiantes.Count == 0)
+            {
+                <tr><td colspan="7" class="px-4 py-12 text-center text-slate-500">
+                    <p class="text-3xl">👩‍🎓</p>
+                    <p class="font-bold text-slate-700 mt-2">No hay estudiantes con ese filtro</p>
+                    <p class="text-xs mt-1">Las fichas de estudiantes las registra el Docente en el módulo 02 (Equipo 2).</p>
+                </td></tr>
+            }
+            @foreach (var e in Model.Estudiantes)
+            {
+                <tr class="hover:bg-slate-50 transition">
+                    <td class="px-4 py-3">
+                        <div class="flex items-center gap-3">
+                            <partial name="/Pages/Shared/_Avatar.cshtml" model='(e.UsuarioId, e.Nombre, "w-9 h-9")' />
+                            <div>
+                                <a href="/Modules/03_Alimentos/Estudiantes/Ficha/@e.PerfilEstudianteId" class="font-bold text-slate-800 hover:text-[#3b82f6]">@e.Nombre</a>
+                                <p class="text-[11px] text-slate-400">@e.Curso · @e.Edad años · @e.Sexo @(e.TieneCuenta ? "· con cuenta" : "")</p>
+                            </div>
+                        </div>
+                    </td>
+                    <td class="px-4 py-3">
+                        @if (e.UltimaEvaluacionId is null)
+                        {
+                            <span class="text-xs text-slate-400">Sin evaluar</span>
+                        }
+                        else
+                        {
+                            <p class="text-xs text-slate-600">@e.FechaUltimaEvaluacion!.Value.ToString("dd/MM/yyyy")</p>
+                            <span class="inline-block mt-0.5 px-2 py-0.5 rounded-full text-[10px] font-bold @(e.EstadoEvaluacion == "Confirmado" ? "bg-green-100 text-green-700" : "bg-amber-100 text-amber-800")">@e.EstadoEvaluacion</span>
+                        }
+                    </td>
+                    <td class="px-4 py-3">
+                        @if (e.EstadoNutricional is not null)
+                        {
+                            <span class="px-2.5 py-1 rounded-full border text-xs font-bold @UiNutricion.ClaseEstado(e.EstadoNutricional)">@e.EstadoNutricional</span>
+                            <span class="ml-1 text-[11px] text-slate-400">@UiNutricion.TextoZ(e.ZScoreImc)</span>
+                        }
+                        else { <span class="text-xs text-slate-400">—</span> }
+                    </td>
+                    <td class="px-4 py-3">
+                        @if (e.PuntajeHabitos is int ph)
+                        {
+                            var col = ph >= 75 ? "#22c55e" : ph >= 50 ? "#f59e0b" : "#ef4444";
+                            <p class="text-xs font-semibold" style="color:@col">@ph/100</p>
+                            <div class="nt-bar mt-1"><span style="width:@ph%;background:@col"></span></div>
+                        }
+                        else { <span class="text-xs text-slate-400">—</span> }
+                    </td>
+                    <td class="px-4 py-3 text-xs font-semibold text-slate-700">@(e.CaloriasObjetivo is double k ? $"{k:#,0} kcal/día" : "—")</td>
+                    <td class="px-4 py-3 text-center font-semibold text-slate-700">@e.MenusAsignados</td>
+                    <td class="px-4 py-3">
+                        <div class="flex items-center justify-end gap-1.5">
+                            @if (e.EstadoEvaluacion == "Borrador")
+                            {
+                                <a href="/Modules/03_Alimentos/Estudiantes/Evaluar?id=@e.UltimaEvaluacionId" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-500 text-white hover:bg-amber-600 whitespace-nowrap">Continuar evaluación</a>
+                            }
+                            else if (e.UltimaEvaluacionId is null)
+                            {
+                                <a href="/Modules/03_Alimentos/Estudiantes/Evaluar?perfilId=@e.PerfilEstudianteId" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-[#3b82f6] text-white hover:bg-blue-600 whitespace-nowrap">Evaluar</a>
+                            }
+                            else
+                            {
+                                <a href="/Modules/03_Alimentos/Estudiantes/Ficha/@e.PerfilEstudianteId" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 whitespace-nowrap">Gestionar</a>
+                            }
+                            <details class="relative acciones-est">
+                                <summary class="list-none cursor-pointer w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center text-slate-600 font-bold" title="Más acciones" aria-label="Más acciones para @e.Nombre">⋯</summary>
+                                <div class="absolute right-0 z-30 mt-1 w-56 rounded-xl border border-slate-200 bg-white shadow-lg py-1.5 text-left text-sm">
+                                    <a href="/Modules/03_Alimentos/Estudiantes/Ficha/@e.PerfilEstudianteId" class="block px-3.5 py-2 hover:bg-slate-50">📄 Ver ficha completa</a>
+                                    <a href="/Modules/03_Alimentos/Estudiantes/Evaluar?perfilId=@e.PerfilEstudianteId" class="block px-3.5 py-2 hover:bg-slate-50">📋 Nueva evaluación</a>
+                                    <a href="/Modules/03_Alimentos/Menus/Crear?perfilId=@e.PerfilEstudianteId" class="block px-3.5 py-2 hover:bg-slate-50">🍽️ Asignar menú</a>
+                                    <a href="/Modules/04_Habitos/Historial?perfilId=@e.PerfilEstudianteId" class="block px-3.5 py-2 hover:bg-slate-50">✅ Hábitos diarios y metas</a>
+                                    <a href="/Modules/02_PerfilReportes/Perfil/@e.PerfilEstudianteId" class="block px-3.5 py-2 hover:bg-slate-50">👤 Perfil y datos personales</a>
+                                </div>
+                            </details>
+                        </div>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+<p class="mt-3 text-[11px] text-slate-400">
+    Estado nutricional según IMC para la edad de la OMS (5 a 19 años): Delgadez severa z &lt; −3 · Delgadez z &lt; −2 · Normal · Sobrepeso z &gt; +1 · Obesidad z &gt; +2.
+</p>
+
+@section Scripts {
+    <partial name="/Modules/03_Alimentos/Shared/_ComunUi.cshtml" />
+    <script>
+        (function () {
+            const f = document.getElementById('formEst'), b = document.getElementById('buscarEst');
+            let t;
+            const enviar = () => { f.querySelectorAll('input').forEach(i => { if (i.value === '') i.disabled = true; }); f.submit(); };
+            f.addEventListener('submit', e => { e.preventDefault(); enviar(); });
+            b.addEventListener('input', () => { clearTimeout(t); t = setTimeout(enviar, 500); });
+            if (b.value) { b.focus(); b.setSelectionRange(b.value.length, b.value.length); }
+        })();
+    </script>
+}
+
+<script>
+    // Cierra el menú "⋯" al abrir otro o al hacer clic fuera.
+    document.addEventListener('click', ev => {
+        document.querySelectorAll('details.acciones-est[open]').forEach(d => { if (!d.contains(ev.target)) d.removeAttribute('open'); });
+    }); // cerrarMenusAcciones
+</script>

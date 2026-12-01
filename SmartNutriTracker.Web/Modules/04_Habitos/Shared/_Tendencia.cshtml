@@ -1,0 +1,11 @@
+@model string
+@{
+    var (clase, icono) = Model switch
+    {
+        "Mejorando" => ("bg-emerald-50 text-emerald-700 border-emerald-200", "▲"),
+        "Retroceso" => ("bg-red-50 text-red-700 border-red-200", "▼"),
+        "Estable" => ("bg-sky-50 text-sky-700 border-sky-200", "●"),
+        _ => ("bg-slate-50 text-slate-500 border-slate-200", "–")
+    };
+}
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold border @clase">@icono @Model</span>

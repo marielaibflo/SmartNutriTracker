@@ -1,0 +1,11 @@
+@* Foto de perfil (o iniciales si no tiene cuenta/foto). Modelo: (int? UsuarioId, string Nombre, string Clases) *@
+@model (int? UsuarioId, string Nombre, string Clases)
+@if (Model.UsuarioId is int id)
+{
+    <img src="/api/usuarios/@id/foto" alt="Foto de @Model.Nombre" loading="lazy" class="rounded-full object-cover bg-slate-100 shrink-0 @Model.Clases" />
+}
+else
+{
+    var svg = SmartNutriTracker.Web.Modules.Autenticacion.Controllers.FotosController.AvatarIniciales(Model.Nombre, Model.Nombre.Length);
+    <img src="data:image/svg+xml;base64,@Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(svg))" alt="@Model.Nombre" class="rounded-full shrink-0 @Model.Clases" />
+}

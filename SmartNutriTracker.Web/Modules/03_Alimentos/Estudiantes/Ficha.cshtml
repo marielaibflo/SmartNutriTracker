@@ -1,0 +1,75 @@
+@page "/Modules/03_Alimentos/Estudiantes/Ficha/{perfilId:int}"
+@model SmartNutriTracker.Web.Modules.Alimentos.Estudiantes.FichaModel
+@{
+    Layout = "/Pages/Shared/_Layout.cshtml";
+    var p = Model.Perfil;
+    ViewData["Title"] = "Ficha nutricional · " + p.NombreCompleto;
+    ViewData["ModoEstudiante"] = false;
+}
+
+<partial name="/Modules/03_Alimentos/Shared/_NavModulo.cshtml" />
+
+<p class="text-xs text-slate-500 mb-2">
+    <a href="/Dashboard" class="hover:underline">Dashboard</a> / <a href="/Modules/03_Alimentos/Estudiantes" class="hover:underline">Estudiantes</a> / Ficha nutricional
+</p>
+
+<div class="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-4 mb-6">
+    <div class="flex items-center gap-4">
+        <partial name="/Pages/Shared/_Avatar.cshtml" model='(p.UsuarioId, p.NombreCompleto, "w-16 h-16 ring-4 ring-white shadow")' />
+        <div>
+        <h1 class="text-3xl font-extrabold text-[#1a2a4a]">@p.NombreCompleto</h1>
+        <p class="text-sm text-slate-500 mt-1">
+            @p.Curso · @Model.Edad años · @p.Sexo · nac. @p.FechaNacimiento.ToString("dd/MM/yyyy")
+            @(p.Documento is null ? "" : " · Doc. " + p.Documento) @(p.UsuarioId is null ? " · sin cuenta de acceso" : " · 🔑 con cuenta")
+        </p>
+        </div>
+    </div>
+    <div class="flex flex-wrap gap-2">
+        <a href="/Modules/02_PerfilReportes/Perfil/@p.Id" class="px-4 py-2 rounded-lg text-sm font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50">👤 Perfil (Equipo 2)</a>
+        <a href="/Modules/04_Habitos/Historial?perfilId=@p.Id" class="px-4 py-2 rounded-lg text-sm font-semibold border border-slate-200 bg-white text-teal-700 hover:bg-teal-50">✅ Hábitos diarios</a>
+        <a href="/Modules/03_Alimentos/Menus/PlanSemanal?perfilId=@p.Id" class="px-4 py-2 rounded-lg text-sm font-semibold border border-slate-200 bg-white text-violet-700 hover:bg-violet-50">📅 Plan semanal</a>
+        <a href="#comentarios" class="px-4 py-2 rounded-lg text-sm font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50">💬 Comentarios@(Model.Seguimiento.Comentarios.Count > 0 ? $" ({Model.Seguimiento.Comentarios.Count})" : "")</a>
+        <a href="/Modules/03_Alimentos/Menus/Crear?perfilId=@p.Id" class="px-4 py-2 rounded-lg text-sm font-semibold border border-slate-200 bg-white text-[#22c55e] hover:bg-green-50">🍽️ Crear menú</a>
+        <a href="/Modules/03_Alimentos/Estudiantes/Evaluar?perfilId=@p.Id" class="px-4 py-2 rounded-lg text-sm font-bold bg-[#3b82f6] text-white hover:bg-blue-600">📋 Nueva evaluación</a>
+    </div>
+</div>
+
+@if (p.UsuarioId is null && User.IsInRole("Admin"))
+{
+    <div class="mb-6 rounded-xl border border-slate-200 bg-white px-4 py-3 flex flex-wrap items-center justify-between gap-3" id="cuentaEstudiante">
+        @if (Model.CodigoNuevo is not null)
+        {
+            <div>
+                <p class="text-sm text-slate-700">Código de activación para <strong>@p.NombreCompleto</strong> (se muestra <strong>solo esta vez</strong>, vence el @Model.CodigoExpira?.ToLocalTime().ToString("dd/MM/yyyy HH:mm")):</p>
+                <p class="mt-1 font-mono text-2xl font-extrabold tracking-[0.3em] text-emerald-700" id="codigoActivacion">@Model.CodigoNuevo</p>
+                <p class="text-xs text-slate-500 mt-1">El estudiante entra a <strong>/Account/Activar</strong> con su CI (@p.Documento) y este código.</p>
+            </div>
+        }
+        else
+        {
+            <p class="text-sm text-slate-600">
+                <strong>Sin cuenta de acceso.</strong>
+                @(Model.CodigoVigenteHasta is null ? "Genera un código para que el estudiante active su cuenta." : $"Hay un código vigente hasta el {Model.CodigoVigenteHasta.Value.ToLocalTime():dd/MM/yyyy}. Si se perdió, genera otro (el anterior deja de valer).")
+            </p>
+        }
+        @if (!string.IsNullOrEmpty(Model.ErrorCodigo)) { <p class="text-sm text-red-700 w-full">@Model.ErrorCodigo</p> }
+        <form method="post" asp-page-handler="GenerarCodigo" asp-route-perfilId="@p.Id">
+            <button class="px-3.5 py-2 rounded-lg text-sm font-semibold border border-emerald-600 text-emerald-700 hover:bg-emerald-50">@(Model.CodigoNuevo is null ? "Generar código de activación" : "Generar otro código")</button>
+        </form>
+    </div>
+}
+
+@if (Model.Borrador is not null)
+{
+    <div class="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <p class="text-sm text-amber-900">📝 Hay una evaluación en <strong>borrador</strong> del @Model.Borrador.Fecha.ToString("dd/MM/yyyy") (@Model.Borrador.EstadoNutricional). El estudiante no la ve hasta que la confirmes.</p>
+        <a href="/Modules/03_Alimentos/Estudiantes/Evaluar?id=@Model.Borrador.Id" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-500 text-white hover:bg-amber-600">Continuar y confirmar</a>
+    </div>
+}
+
+<partial name="/Modules/03_Alimentos/Shared/_FichaNutricional.cshtml" model="Model.Ficha" view-data="ViewData" />
+<partial name="/Modules/03_Alimentos/Shared/_Seguimiento.cshtml" model="Model.Seguimiento" view-data="ViewData" />
+
+@section Scripts {
+    <partial name="/Modules/03_Alimentos/Shared/_ComunUi.cshtml" />
+}

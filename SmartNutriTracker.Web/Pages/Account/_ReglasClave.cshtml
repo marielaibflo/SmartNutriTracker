@@ -1,0 +1,17 @@
+@* Indicador en vivo de la política de contraseñas (la validación real se hace en el servidor). *@
+<ul id="reglasClave" class="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs text-slate-500">
+    <li data-r="len">○ 8 caracteres o más</li>
+    <li data-r="may">○ Una mayúscula</li>
+    <li data-r="min">○ Una minúscula</li>
+    <li data-r="num">○ Un número</li>
+</ul>
+<script>
+    function medir(v) {
+        const reglas = { len: v.length >= 8, may: /[A-ZÁÉÍÓÚÑ]/.test(v), min: /[a-záéíóúñ]/.test(v), num: /\d/.test(v) };
+        document.querySelectorAll('#reglasClave li').forEach(li => {
+            const ok = reglas[li.dataset.r];
+            li.className = ok ? 'text-emerald-700 font-semibold' : 'text-slate-500';
+            li.textContent = (ok ? '✓ ' : '○ ') + li.textContent.slice(2);
+        });
+    }
+</script>

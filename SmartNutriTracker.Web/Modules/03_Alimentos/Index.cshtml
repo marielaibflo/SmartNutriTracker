@@ -1,0 +1,443 @@
+@page "/Modules/03_Alimentos"
+@model SmartNutriTracker.Web.Modules.Alimentos.IndexModel
+@using SmartNutriTracker.Web.Modules.Alimentos.Models
+@using SmartNutriTracker.Web.Modules.Alimentos
+@{
+    Layout = "/Pages/Shared/_Layout.cshtml";
+    ViewData["Title"] = "Catálogo de Alimentos";
+    var r = Model.Resultado;
+    var desde = r.TotalCount == 0 ? 0 : (r.PageIndex - 1) * r.PageSize + 1;
+    var hasta = Math.Min(r.PageIndex * r.PageSize, r.TotalCount);
+    var sinChips = string.IsNullOrEmpty(Model.Categoria) && !Model.Saludables && !Model.Favoritos;
+}
+
+<partial name="/Modules/03_Alimentos/Shared/_NavModulo.cshtml" />
+
+<!-- Encabezado -->
+<div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-6">
+    <div>
+        <p class="text-xs text-slate-500"><a href="/Dashboard" class="hover:underline">Dashboard</a> / Catálogo de Alimentos</p>
+        <h1 class="text-3xl font-extrabold text-[#1a2a4a] mt-1">Catálogo de Alimentos</h1>
+        <p class="text-sm text-slate-500 mt-1">Información nutricional por cada 100 g. Crea, edita y organiza los alimentos del colegio.</p>
+    </div>
+    <button type="button" id="btnNuevoAlimento"
+            class="shrink-0 px-5 py-2.5 rounded-xl bg-[#3b82f6] hover:bg-blue-600 text-white text-sm font-bold shadow-sm transition">
+        ＋ Nuevo Alimento
+    </button>
+</div>
+
+<!-- Búsqueda + Filtros avanzados -->
+<form method="get" action="/Modules/03_Alimentos" id="formFiltros" class="space-y-3">
+    @if (!string.IsNullOrEmpty(Model.Categoria)) { <input type="hidden" name="categoria" value="@Model.Categoria" /> }
+    @if (Model.Saludables) { <input type="hidden" name="saludables" value="true" /> }
+    @if (Model.Favoritos) { <input type="hidden" name="favoritos" value="true" /> }
+
+    <div class="flex flex-col sm:flex-row gap-3">
+        <div class="relative flex-1">
+            <span class="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400">🔍</span>
+            <input type="search" name="buscar" id="inputBuscar" value="@Model.Buscar" autocomplete="off"
+                   placeholder="Buscar alimentos por nombre, categoría..."
+                   class="w-full rounded-xl bg-[#f3f4f6] border border-transparent focus:border-[#3b82f6] focus:bg-white pl-11 pr-4 py-3 text-sm outline-none transition" />
+        </div>
+        <button type="button" id="btnFiltrosAvanzados"
+                class="px-4 py-3 rounded-xl text-sm font-semibold border transition @(Model.HayFiltrosAvanzados ? "border-[#3b82f6] text-[#3b82f6] bg-blue-50" : "border-slate-200 text-slate-600 bg-white hover:bg-slate-50")">
+            ⚙ Filtros Avanzados @(Model.HayFiltrosAvanzados ? "•" : "")
+        </button>
+    </div>
+
+    <div id="panelAvanzado" class="@(Model.HayFiltrosAvanzados ? "" : "hidden") rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <label class="text-xs font-semibold text-slate-600">Calorías mínimas (kcal)
+                <input type="number" min="0" max="900" step="1" name="calMin" value="@Model.CalMin" class="nt-input mt-1" placeholder="0" />
+            </label>
+            <label class="text-xs font-semibold text-slate-600">Calorías máximas (kcal)
+                <input type="number" min="0" max="900" step="1" name="calMax" value="@Model.CalMax" class="nt-input mt-1" placeholder="900" />
+            </label>
+            <label class="text-xs font-semibold text-slate-600">Proteína mínima (g)
+                <input type="number" min="0" max="100" step="0.1" name="protMin" value="@Model.ProtMin" class="nt-input mt-1" placeholder="0" />
+            </label>
+            <label class="text-xs font-semibold text-slate-600">Ordenar por
+                <select name="orden" class="nt-input mt-1">
+                    <option value="" selected="@(string.IsNullOrEmpty(Model.Orden))">Nombre (A-Z)</option>
+                    <option value="calorias_asc" selected="@(Model.Orden == "calorias_asc")">Calorías (menor a mayor)</option>
+                    <option value="calorias_desc" selected="@(Model.Orden == "calorias_desc")">Calorías (mayor a menor)</option>
+                    <option value="proteinas_desc" selected="@(Model.Orden == "proteinas_desc")">Más proteína</option>
+                    <option value="recientes" selected="@(Model.Orden == "recientes")">Registrados recientemente</option>
+                </select>
+            </label>
+        </div>
+        <div class="mt-3 flex justify-end gap-2">
+            <a href="@Model.UrlCon(limpiarChips: true).Split('?')[0]" class="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100">Limpiar todo</a>
+            <button type="submit" class="px-4 py-2 rounded-lg text-xs font-bold bg-[#1a2a4a] text-white hover:bg-[#24375f]">Aplicar filtros</button>
+        </div>
+    </div>
+</form>
+
+<!-- Chips de categoría -->
+<div class="flex flex-wrap items-center gap-2 mt-4">
+    <a href="@Model.UrlCon(limpiarChips: true)"
+       class="px-4 py-1.5 rounded-full text-sm font-semibold transition @(sinChips ? "bg-[#3b82f6] text-white" : "text-slate-600 hover:bg-slate-100")">Todos</a>
+    @foreach (var cat in Model.Categorias)
+    {
+        var activa = Model.Categoria == cat;
+        <a href="@Model.UrlCon(categoria: activa ? null : cat)"
+           class="px-4 py-1.5 rounded-full text-sm font-semibold transition @(activa ? "bg-[#3b82f6] text-white" : "text-slate-600 hover:bg-slate-100")">@cat</a>
+    }
+    <span class="w-px h-5 bg-slate-200 mx-1"></span>
+    <a href="@Model.UrlCon(saludables: !Model.Saludables)" title="≤ 200 kcal y ≤ 10 g de grasa por 100 g"
+       class="px-4 py-1.5 rounded-full text-sm font-semibold transition @(Model.Saludables ? "bg-[#22c55e] text-white" : "text-slate-600 hover:bg-slate-100")">🌿 Saludables</a>
+    <a href="@Model.UrlCon(favoritos: !Model.Favoritos)"
+       class="px-4 py-1.5 rounded-full text-sm font-semibold transition @(Model.Favoritos ? "bg-[#f59e0b] text-white" : "text-slate-600 hover:bg-slate-100")">★ Favoritos</a>
+</div>
+
+<!-- Tabla -->
+<div class="mt-5 overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
+    <table class="w-full min-w-[860px] text-sm">
+        <thead>
+            <tr class="bg-[#1a2a4a] text-white text-[11px] uppercase tracking-wider">
+                <th class="text-left font-bold px-4 py-3">Nombre</th>
+                <th class="text-left font-bold px-4 py-3">Categoría</th>
+                <th class="text-left font-bold px-4 py-3">Calorías</th>
+                <th class="text-left font-bold px-4 py-3 w-[15%]">Proteínas</th>
+                <th class="text-left font-bold px-4 py-3 w-[15%]">Carbohidratos</th>
+                <th class="text-left font-bold px-4 py-3 w-[15%]">Grasas</th>
+                <th class="text-center font-bold px-4 py-3">Acciones</th>
+            </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+            @if (r.Datos.Count == 0)
+            {
+                <tr>
+                    <td colspan="7" class="px-4 py-14 text-center">
+                        <p class="text-3xl">🥗</p>
+                        <p class="font-bold text-slate-700 mt-2">No se encontraron alimentos</p>
+                        <p class="text-xs text-slate-500 mt-1">Prueba con otra búsqueda o limpia los filtros.</p>
+                        <a href="/Modules/03_Alimentos" class="inline-block mt-3 text-xs font-bold text-[#3b82f6] hover:underline">Limpiar filtros</a>
+                    </td>
+                </tr>
+            }
+            @foreach (var a in r.Datos)
+            {
+                <tr class="hover:bg-slate-50 transition" data-id="@a.Id">
+                    <td class="px-4 py-4">
+                        <div class="flex items-center gap-2">
+                            <span class="text-lg">@a.Icono</span>
+                            <div>
+                                <p class="font-bold text-slate-800">@a.Nombre</p>
+                                <p class="text-[11px] text-slate-400">Porción: @a.PorcionSugerida.ToString("0.#") @a.UnidadPorcion@(a.UnidadPorcion == "unid" ? $" (≈{a.PorcionGramos:0} g)" : "")</p>
+                            </div>
+                            <span class="ml-1 w-2.5 h-2.5 rounded-full shrink-0" title="Semáforo: @a.Semaforo"
+                                  style="background:@(a.Semaforo == "Verde" ? "#22c55e" : a.Semaforo == "Amarillo" ? "#f59e0b" : "#ef4444")"></span>
+                        </div>
+                    </td>
+                    <td class="px-4 py-4">
+                        <span class="px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap @IndexModel.ClaseCategoria(a.Categoria)">@a.Categoria</span>
+                    </td>
+                    <td class="px-4 py-4 font-semibold text-slate-700 whitespace-nowrap">@a.Calorias.ToString("0.#") kcal</td>
+                    <td class="px-4 py-4">
+                        <p class="text-xs text-slate-500 mb-1">@a.Proteinas.ToString("0.#") g</p>
+                        <div class="nt-bar"><span class="bg-[#22c55e]" style="width:@IndexModel.Ancho(a.Proteinas, 35)%"></span></div>
+                    </td>
+                    <td class="px-4 py-4">
+                        <p class="text-xs text-slate-500 mb-1">@a.Carbohidratos.ToString("0.#") g</p>
+                        <div class="nt-bar"><span class="bg-[#3b82f6]" style="width:@IndexModel.Ancho(a.Carbohidratos, 55)%"></span></div>
+                    </td>
+                    <td class="px-4 py-4">
+                        <p class="text-xs text-slate-500 mb-1">@a.Grasas.ToString("0.#") g</p>
+                        <div class="nt-bar"><span class="bg-[#f59e0b]" style="width:@IndexModel.Ancho(a.Grasas, 25)%"></span></div>
+                    </td>
+                    <td class="px-4 py-4">
+                        <div class="flex items-center justify-center gap-1">
+                            <button type="button" class="btn-editar w-8 h-8 rounded-lg text-[#3b82f6] hover:bg-blue-50" title="Editar" data-id="@a.Id">✏️</button>
+                            <button type="button" class="btn-eliminar w-8 h-8 rounded-lg text-[#ef4444] hover:bg-red-50" title="Eliminar" data-id="@a.Id" data-nombre="@a.Nombre">🗑</button>
+                            <button type="button" class="btn-favorito w-8 h-8 rounded-lg text-lg hover:bg-amber-50 @(a.EsFavorito ? "text-[#f59e0b]" : "text-slate-300")"
+                                    title="@(a.EsFavorito ? "Quitar de favoritos" : "Marcar como favorito")" data-id="@a.Id">★</button>
+                        </div>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+<!-- Pie: conteo + paginación -->
+<div class="mt-4 flex flex-col md:flex-row items-center justify-between gap-3 text-sm">
+    <p class="text-slate-500">Mostrando @desde-@hasta de @r.TotalCount alimentos</p>
+    @if (r.TotalPages > 1)
+    {
+        <nav class="flex items-center gap-1">
+            <a href="@(r.HasPreviousPage ? Model.UrlCon(pagina: r.PageIndex - 1) : "#")"
+               class="w-9 h-9 flex items-center justify-center rounded-lg @(r.HasPreviousPage ? "text-slate-600 hover:bg-slate-100" : "text-slate-300 pointer-events-none")">‹</a>
+            @for (var i = 1; i <= r.TotalPages; i++)
+            {
+                if (r.TotalPages > 7 && i != 1 && i != r.TotalPages && Math.Abs(i - r.PageIndex) > 1)
+                {
+                    if (i == 2 || i == r.TotalPages - 1) { <span class="px-1 text-slate-400">…</span> }
+                    continue;
+                }
+                <a href="@Model.UrlCon(pagina: i)"
+                   class="w-9 h-9 flex items-center justify-center rounded-lg font-semibold @(i == r.PageIndex ? "bg-[#3b82f6] text-white" : "text-slate-600 hover:bg-slate-100")">@i</a>
+            }
+            <a href="@(r.HasNextPage ? Model.UrlCon(pagina: r.PageIndex + 1) : "#")"
+               class="w-9 h-9 flex items-center justify-center rounded-lg @(r.HasNextPage ? "text-slate-600 hover:bg-slate-100" : "text-slate-300 pointer-events-none")">›</a>
+        </nav>
+    }
+    <p class="font-bold text-slate-700">@Model.TotalRegistrados alimentos registrados</p>
+</div>
+
+<!-- MODAL: Registrar / Editar alimento (HU-14 / HU-15) -->
+<div id="modalAlimento" class="nt-modal fixed inset-0 z-[60] items-center justify-center bg-slate-900/40 p-4 overflow-y-auto">
+    <form id="formAlimento" novalidate class="nt-fade w-full max-w-2xl rounded-2xl bg-white p-7 shadow-xl my-auto">
+        <div class="flex items-start justify-between">
+            <div>
+                <h2 id="modalTitulo" class="text-2xl font-extrabold text-[#1a2a4a]">Registrar Nuevo Alimento</h2>
+                <p class="text-sm text-slate-500 mt-1">Ingresa la información nutricional por 100g</p>
+            </div>
+            <button type="button" class="btn-cerrar w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500" aria-label="Cerrar">✕</button>
+        </div>
+
+        <div id="errorGeneral" class="hidden mt-4 rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-xs font-semibold text-red-700"></div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-4 mt-6">
+            <!-- Columna izquierda -->
+            <div class="space-y-4">
+                <div>
+                    <label class="text-sm font-bold text-slate-700" for="fNombre">Nombre del alimento *</label>
+                    <input id="fNombre" name="nombre" maxlength="100" class="nt-input mt-1" placeholder="Ej. Pechuga de pollo" />
+                    <p class="nt-error" data-error="nombre"></p>
+                </div>
+                <div>
+                    <label class="text-sm font-bold text-slate-700" for="fCategoria">Categoría * <span class="cursor-help text-slate-400" title="Grupo de alimentos para filtrar el catálogo y armar menús balanceados.">ⓘ</span></label>
+                    <select id="fCategoria" name="categoria" class="nt-input mt-1">
+                        <option value="">Selecciona categoría</option>
+                        @foreach (var c in Catalogos.Categorias) { <option value="@c">@c</option> }
+                    </select>
+                    <p class="nt-error" data-error="categoria"></p>
+                </div>
+                <div>
+                    <label class="text-sm font-bold text-slate-700" for="fPorcion">Porción sugerida <span class="cursor-help text-slate-400" title="Cantidad recomendada para una comida. Se usa para marcar porciones bajas o altas al armar menús.">ⓘ</span></label>
+                    <div class="flex gap-2 mt-1">
+                        <input id="fPorcion" name="porcionSugerida" type="number" min="0.1" step="0.1" value="100" class="nt-input text-center" />
+                        <select id="fUnidad" name="unidadPorcion" class="nt-input w-28">
+                            <option value="g">g</option>
+                            <option value="ml">ml</option>
+                            <option value="unid">unid</option>
+                        </select>
+                    </div>
+                    <p class="nt-error" data-error="porcionSugerida"></p>
+                    <p class="nt-error" data-error="unidadPorcion"></p>
+                </div>
+                <div id="grupoPesoUnidad" class="hidden">
+                    <label class="text-sm font-bold text-slate-700" for="fPesoUnidad">Peso de 1 unidad (g) * <span class="cursor-help text-slate-400" title="Ej.: una manzana mediana pesa ≈150 g. Permite calcular nutrientes cuando el menú usa unidades.">ⓘ</span></label>
+                    <input id="fPesoUnidad" name="pesoUnidadGramos" type="number" min="1" step="1" class="nt-input mt-1" placeholder="Ej. 150" />
+                    <p class="nt-error" data-error="pesoUnidadGramos"></p>
+                </div>
+            </div>
+
+            <!-- Columna derecha -->
+            <div class="space-y-4">
+                @foreach (var (campo, etiqueta, unidad, max, ayuda) in new[] {
+                    ("calorias", "Calorías (por 100g) *", "kcal", 900, "Energía por cada 100 g o 100 ml del alimento."),
+                    ("proteinas", "Proteínas (g) *", "g", 100, "Gramos de proteína por cada 100 g."),
+                    ("carbohidratos", "Carbohidratos (g) *", "g", 100, "Gramos de carbohidratos por cada 100 g."),
+                    ("grasas", "Grasas (g) *", "g", 100, "Gramos de grasa por cada 100 g.") })
+                {
+                    <div>
+                        <label class="text-sm font-bold text-slate-700" for="f_@campo">@etiqueta <span class="cursor-help text-slate-400" title="@ayuda">ⓘ</span></label>
+                        <div class="flex gap-2 mt-1">
+                            <input id="f_@campo" name="@campo" type="number" min="0" max="@max" step="@(campo == "calorias" ? "1" : "0.1")"
+                                   placeholder="@(campo == "calorias" ? "0" : "0.0")" class="nt-input text-right" />
+                            <span class="w-14 shrink-0 flex items-center justify-center rounded-lg bg-slate-100 text-xs font-semibold text-slate-500">@unidad</span>
+                        </div>
+                        <p class="nt-error" data-error="@campo"></p>
+                    </div>
+                }
+                <p id="avisoKcal" class="hidden text-[11px] rounded-lg bg-amber-50 border border-amber-200 text-amber-800 px-3 py-2"></p>
+            </div>
+        </div>
+
+        <div class="mt-6 h-px bg-slate-200"></div>
+        <p class="text-xs text-slate-500 mt-3">* Campos obligatorios</p>
+
+        <div class="mt-6 flex justify-end gap-3">
+            <button type="button" class="btn-cerrar px-5 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">Cancelar</button>
+            <button type="submit" id="btnGuardarAlimento" class="px-6 py-2.5 rounded-xl text-sm font-bold bg-[#3b82f6] hover:bg-blue-600 text-white shadow-sm transition">✓ Guardar Alimento</button>
+        </div>
+    </form>
+</div>
+
+@section Scripts {
+    <partial name="/Modules/03_Alimentos/Shared/_ComunUi.cshtml" />
+    <script>
+        (function () {
+            const form = document.getElementById('formAlimento');
+            const campos = ['nombre', 'categoria', 'porcionSugerida', 'unidadPorcion', 'pesoUnidadGramos', 'calorias', 'proteinas', 'carbohidratos', 'grasas'];
+            let editandoId = null;
+
+            // ---------- Búsqueda en vivo y panel avanzado ----------
+            const formFiltros = document.getElementById('formFiltros');
+            const buscar = document.getElementById('inputBuscar');
+            // No enviar parámetros vacíos para que la URL quede limpia
+            function enviarFiltros() {
+                formFiltros.querySelectorAll('input, select').forEach(i => { if (i.name && i.value === '') i.disabled = true; });
+                formFiltros.submit();
+            }
+            formFiltros.addEventListener('submit', e => { e.preventDefault(); enviarFiltros(); });
+            let t;
+            buscar.addEventListener('input', () => {
+                clearTimeout(t);
+                t = setTimeout(enviarFiltros, 500);
+            });
+            if (buscar.value) { buscar.focus(); buscar.setSelectionRange(buscar.value.length, buscar.value.length); }
+            document.getElementById('btnFiltrosAvanzados').addEventListener('click', () =>
+                document.getElementById('panelAvanzado').classList.toggle('hidden'));
+
+            // ---------- Modal ----------
+            const el = n => form.elements[n];
+            const unidad = el('unidadPorcion');
+            const grupoPeso = document.getElementById('grupoPesoUnidad');
+            unidad.addEventListener('change', () => grupoPeso.classList.toggle('hidden', unidad.value !== 'unid'));
+
+            function limpiarErrores() {
+                form.querySelectorAll('[data-error]').forEach(p => p.textContent = '');
+                form.querySelectorAll('.nt-input').forEach(i => i.classList.remove('invalido'));
+                document.getElementById('errorGeneral').classList.add('hidden');
+            }
+
+            function mostrarErrores(errores) {
+                let primero = null;
+                for (const [campo, msg] of Object.entries(errores)) {
+                    const p = form.querySelector(`[data-error="${campo}"]`);
+                    if (p) p.textContent = msg; else { const g = document.getElementById('errorGeneral'); g.textContent = msg; g.classList.remove('hidden'); }
+                    const input = el(campo);
+                    if (input && input.classList) { input.classList.add('invalido'); primero = primero || input; }
+                }
+                if (primero) primero.focus();
+            }
+
+            function abrir(alimento) {
+                form.reset();
+                limpiarErrores();
+                editandoId = alimento ? alimento.id : null;
+                document.getElementById('modalTitulo').textContent = alimento ? 'Editar Alimento' : 'Registrar Nuevo Alimento';
+                document.getElementById('btnGuardarAlimento').textContent = alimento ? '✓ Guardar Cambios' : '✓ Guardar Alimento';
+                el('porcionSugerida').value = 100;
+                if (alimento) campos.forEach(c => { if (alimento[c] !== null && alimento[c] !== undefined) el(c).value = alimento[c]; });
+                grupoPeso.classList.toggle('hidden', unidad.value !== 'unid');
+                revisarKcal();
+                NT.abrirModal('modalAlimento');
+                setTimeout(() => el('nombre').focus(), 50);
+            }
+
+            form.querySelectorAll('.btn-cerrar').forEach(b => b.addEventListener('click', () => NT.cerrarModal('modalAlimento')));
+            document.getElementById('btnNuevoAlimento').addEventListener('click', () => abrir(null));
+
+            // Aviso no bloqueante: calorías declaradas vs. estimadas por macros (4/4/9 kcal por gramo)
+            function revisarKcal() {
+                const k = parseFloat(el('calorias').value), p = parseFloat(el('proteinas').value) || 0,
+                      c = parseFloat(el('carbohidratos').value) || 0, g = parseFloat(el('grasas').value) || 0;
+                const aviso = document.getElementById('avisoKcal');
+                const estimado = Math.round(p * 4 + c * 4 + g * 9);
+                if (isNaN(k) || (p + c + g) === 0 || Math.abs(estimado - k) <= Math.max(25, k * 0.25)) { aviso.classList.add('hidden'); return; }
+                aviso.textContent = `Según los macronutrientes, este alimento tendría ≈${estimado} kcal por 100 g. Verifica los valores.`;
+                aviso.classList.remove('hidden');
+            }
+            ['calorias', 'proteinas', 'carbohidratos', 'grasas'].forEach(c => el(c).addEventListener('input', revisarKcal));
+
+            function validarCliente(d) {
+                const e = {};
+                if (!d.nombre || d.nombre.length < 2) e.nombre = 'El nombre del alimento es obligatorio (mínimo 2 caracteres).';
+                if (!d.categoria) e.categoria = 'Selecciona una categoría.';
+                const rangos = {
+                    calorias: [0, 900, 'Las calorías', 'obligatorias'], proteinas: [0, 100, 'Las proteínas', 'obligatorias'],
+                    carbohidratos: [0, 100, 'Los carbohidratos', 'obligatorios'], grasas: [0, 100, 'Las grasas', 'obligatorias']
+                };
+                for (const [c, [min, max, txt, oblig]] of Object.entries(rangos)) {
+                    if (d[c] === null) e[c] = `${txt} son ${oblig}.`;
+                    else if (d[c] < min || d[c] > max) e[c] = `${txt} deben estar entre ${min} y ${max}.`;
+                }
+                if (!e.proteinas && !e.carbohidratos && !e.grasas && (d.proteinas + d.carbohidratos + d.grasas) > 100)
+                    e.grasas = 'La suma de proteínas, carbohidratos y grasas no puede superar 100 g.';
+                if (!(d.porcionSugerida > 0)) e.porcionSugerida = 'La porción sugerida debe ser mayor que 0.';
+                if (d.unidadPorcion === 'unid' && !(d.pesoUnidadGramos >= 1)) e.pesoUnidadGramos = 'Indica cuántos gramos pesa una unidad.';
+                return e;
+            }
+
+            form.addEventListener('submit', async ev => {
+                ev.preventDefault();
+                limpiarErrores();
+                const n = v => v === '' || v === null ? null : Number(v);
+                const datos = {
+                    nombre: el('nombre').value.trim(),
+                    categoria: el('categoria').value,
+                    porcionSugerida: n(el('porcionSugerida').value),
+                    unidadPorcion: unidad.value,
+                    pesoUnidadGramos: unidad.value === 'unid' ? n(el('pesoUnidadGramos').value) : null,
+                    calorias: n(el('calorias').value),
+                    proteinas: n(el('proteinas').value),
+                    carbohidratos: n(el('carbohidratos').value),
+                    grasas: n(el('grasas').value)
+                };
+                const errores = validarCliente(datos);
+                if (Object.keys(errores).length) { mostrarErrores(errores); return; }
+
+                const btn = document.getElementById('btnGuardarAlimento');
+                const textoBtn = btn.textContent;
+                btn.disabled = true; btn.textContent = 'Guardando…';
+                const r = editandoId
+                    ? await NT.api(`/api/alimentos/${editandoId}`, 'PUT', datos)
+                    : await NT.api('/api/alimentos', 'POST', datos);
+                btn.disabled = false; btn.textContent = textoBtn;
+
+                if (r.ok) {
+                    NT.toastDespues(editandoId ? 'Alimento actualizado' : 'Alimento guardado',
+                        editandoId ? `${datos.nombre} se actualizó correctamente` : 'Registro creado correctamente');
+                    NT.cerrarModal('modalAlimento');
+                    location.reload();
+                } else if (r.status === 400) {
+                    mostrarErrores(NT.erroresDe(r.data));
+                } else {
+                    mostrarErrores({ general: (r.data && r.data.mensaje) || 'No se pudo guardar el alimento.' });
+                }
+            });
+
+            // ---------- Acciones de la tabla ----------
+            document.querySelectorAll('.btn-editar').forEach(b => b.addEventListener('click', async () => {
+                b.disabled = true;
+                const r = await NT.api(`/api/alimentos/${b.dataset.id}`);
+                b.disabled = false;
+                if (r.ok) abrir(r.data); else NT.toast('No se pudo cargar el alimento', r.data?.mensaje || '', 'error');
+            }));
+
+            document.querySelectorAll('.btn-eliminar').forEach(b => b.addEventListener('click', () => {
+                NT.confirmar({
+                    titulo: '¿Eliminar alimento?',
+                    mensaje: `Se eliminará "${b.dataset.nombre}" del catálogo. Esta acción no se puede deshacer.`,
+                    accion: async () => {
+                        const r = await NT.api(`/api/alimentos/${b.dataset.id}`, 'DELETE');
+                        if (r.ok) {
+                            NT.toastDespues('Alimento eliminado', `${b.dataset.nombre} se quitó del catálogo`);
+                            location.reload();
+                            return null;
+                        }
+                        return (r.data && r.data.mensaje) || 'No se pudo eliminar el alimento.';
+                    }
+                });
+            }));
+
+            const filtroFavoritos = @Json.Serialize(Model.Favoritos);
+            document.querySelectorAll('.btn-favorito').forEach(b => b.addEventListener('click', async () => {
+                b.disabled = true;
+                const r = await NT.api(`/api/alimentos/${b.dataset.id}/favorito`, 'PATCH');
+                b.disabled = false;
+                if (!r.ok) { NT.toast('No se pudo actualizar', r.data?.mensaje || '', 'error'); return; }
+                const fav = r.data.esFavorito;
+                if (filtroFavoritos && !fav) { NT.toastDespues('Quitado de favoritos', r.data.nombre, 'info'); location.reload(); return; }
+                b.classList.toggle('text-[#f59e0b]', fav);
+                b.classList.toggle('text-slate-300', !fav);
+                b.title = fav ? 'Quitar de favoritos' : 'Marcar como favorito';
+                NT.toast(fav ? 'Agregado a favoritos' : 'Quitado de favoritos', r.data.nombre, fav ? 'exito' : 'info');
+            }));
+        })();
+    </script>
+}

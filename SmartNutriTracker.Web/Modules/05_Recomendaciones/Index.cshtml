@@ -1,0 +1,176 @@
+@page "/Modules/05_Recomendaciones"
+@model SmartNutriTracker.Web.Modules.Recomendaciones.IndexModel
+@using SmartNutriTracker.Web.Modules.Recomendaciones.Services
+@using SmartNutriTracker.Web.Modules.Alimentos.Services
+@{
+    Layout = "/Pages/Shared/_Layout.cshtml";
+    ViewData["Title"] = Model.EsEstudiante ? "Mi menú recomendado" : "Motor de Recomendaciones Nutricionales";
+    var res = Model.Resultado;
+    var req = res?.Requerimiento;
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
+    string ChipEstado(string e) => e switch
+    {
+        "Normal" or "Peso normal" => "bg-emerald-100 text-emerald-800",
+        "Sobrepeso" or "Delgadez" => "bg-amber-100 text-amber-800",
+        _ => "bg-red-100 text-red-800"
+    };
+    string ChipSemaforo(string s) => s switch { "Verde" => "bg-emerald-100 text-emerald-800", "Amarillo" => "bg-amber-100 text-amber-800", _ => "bg-red-100 text-red-800" };
+}
+
+<div class="bg-white rounded-3xl p-6 lg:p-8 border border-slate-200 shadow-sm">
+    <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+        <div>
+            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#ede9fe] text-[#5b21b6]">Equipo 5 &bull; Recomendaciones Inteligentes &bull; HU-23 a HU-26</span>
+            <h1 class="text-2xl lg:text-3xl font-extrabold text-slate-900 mt-2">@(Model.EsEstudiante ? "Mi menú recomendado" : "Motor de Recomendaciones Nutricionales")</h1>
+            <p class="text-sm text-slate-500 mt-1">Cálculo automático de IMC, calorías, macronutrientes y menú sugerido con los alimentos reales del catálogo.</p>
+        </div>
+        <a href="/swagger" target="_blank" class="px-4 py-2.5 rounded-xl bg-[#059669] hover:bg-[#047857] text-white text-xs font-bold transition shrink-0">⚡ Abrir Swagger UI</a>
+    </div>
+
+    @if (!string.IsNullOrEmpty(Model.Mensaje)) { <div role="status" class="mt-5 p-3.5 rounded-xl border bg-emerald-50 border-emerald-200 text-emerald-800 text-sm" id="mensajeOk">@Model.Mensaje</div> }
+    @if (!string.IsNullOrEmpty(Model.Error)) { <div role="alert" class="mt-5 p-3.5 rounded-xl border bg-red-50 border-red-200 text-red-800 text-sm">@Model.Error</div> }
+
+    @* ---------------- Selección: estudiante real o calculadora ---------------- *@
+    @if (!Model.EsEstudiante)
+    {
+        <div class="mt-6 flex flex-wrap items-center gap-2" id="selectorEstudiantes">
+            <span class="text-xs font-semibold text-slate-600 mr-1">Estudiante:</span>
+            @foreach (var e in Model.Estudiantes)
+            {
+                var activo = !Model.EsCalculadora && Model.PerfilId == e.PerfilEstudianteId;
+                <a href="?perfilId=@e.PerfilEstudianteId&fecha=@Model.FechaMenu.ToString("yyyy-MM-dd")" class="px-3 py-1.5 rounded-full text-xs font-semibold border @(activo ? "bg-[#7c3aed] text-white border-[#7c3aed]" : "bg-white text-slate-700 border-slate-200 hover:border-[#a78bfa]")">
+                    @e.Nombre <span class="opacity-75">(@e.Objetivo)</span>
+                </a>
+            }
+            <a href="?modo=calculadora" class="px-3 py-1.5 rounded-full text-xs font-semibold border @(Model.EsCalculadora ? "bg-slate-800 text-white border-slate-800" : "bg-white text-slate-700 border-dashed border-slate-300 hover:border-slate-500")" id="tabCalculadora">🧮 Calculadora libre</a>
+        </div>
+    }
+
+    @if (Model.EsCalculadora)
+    {
+        <form method="get" class="mt-5 p-4 rounded-2xl bg-slate-50 border border-slate-200 grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3 items-end" id="formCalculadora">
+            <input type="hidden" name="modo" value="calculadora" />
+            <div><label class="block text-xs font-semibold text-slate-600 mb-1" for="peso">Peso (kg)</label><input id="peso" name="Calc.PesoKg" type="number" step="0.1" min="10" max="250" value="@Model.Calc.PesoKg.ToString(inv)" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" /></div>
+            <div><label class="block text-xs font-semibold text-slate-600 mb-1" for="talla">Altura (cm)</label><input id="talla" name="Calc.TallaCm" type="number" step="0.1" min="80" max="230" value="@Model.Calc.TallaCm.ToString(inv)" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" /></div>
+            <div><label class="block text-xs font-semibold text-slate-600 mb-1" for="edad">Edad</label><input id="edad" name="Calc.EdadAnios" type="number" min="5" max="25" value="@Model.Calc.EdadAnios" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" /></div>
+            <div><label class="block text-xs font-semibold text-slate-600 mb-1" for="sexo">Sexo</label>
+                <select id="sexo" name="Calc.Sexo" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white">
+                    @foreach (var s in new[] { "Femenino", "Masculino" }) { <option selected="@(Model.Calc.Sexo == s)">@s</option> }
+                </select></div>
+            <div><label class="block text-xs font-semibold text-slate-600 mb-1" for="actividad">Actividad</label>
+                <select id="actividad" name="Calc.NivelActividad" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white">
+                    @foreach (var a in DiagnosticoNutricional.NivelesActividad) { <option selected="@(Model.Calc.NivelActividad == a)">@a</option> }
+                </select></div>
+            <div><label class="block text-xs font-semibold text-slate-600 mb-1" for="objetivo">Objetivo</label>
+                <select id="objetivo" name="Calc.Objetivo" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white">
+                    @foreach (var o in MotorRecomendacion.Objetivos) { <option selected="@(MotorRecomendacion.NormalizarObjetivo(Model.Calc.Objetivo) == o)">@o</option> }
+                </select></div>
+            <button class="px-4 py-2.5 rounded-lg text-sm font-bold bg-[#7c3aed] text-white hover:bg-[#6d28d9]" id="btnCalcular">Calcular menú</button>
+        </form>
+        @if (Model.ErrorCalculo != null) { <div role="alert" class="mt-4 p-3.5 rounded-xl border bg-red-50 border-red-200 text-red-800 text-sm" id="errorCalculo">@Model.ErrorCalculo</div> }
+    }
+
+    @if (res != null && req != null)
+    {
+        @* ---------------- Encabezado del estudiante ---------------- *@
+        @if (res.Estudiante != null)
+        {
+            <div class="mt-6 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <p class="text-lg font-extrabold text-slate-900">@res.Estudiante</p>
+                    <p class="text-xs text-slate-500">Objetivo: <strong class="text-slate-700">@req.Objetivo</strong> · @req.ObjetivoOrigen</p>
+                </div>
+                <form method="get" class="flex items-center gap-2">
+                    @if (!Model.EsEstudiante) { <input type="hidden" name="perfilId" value="@Model.PerfilId" /> }
+                    <label class="text-xs text-slate-600" for="fechaMenu">Menú para</label>
+                    <input id="fechaMenu" type="date" name="fecha" value="@Model.FechaMenu.ToString("yyyy-MM-dd")" onchange="this.form.submit()" class="px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+                </form>
+            </div>
+        }
+
+        @* ---------------- Tarjetas de cálculo (HU-24 / HU-26) ---------------- *@
+        <div class="mt-5 grid grid-cols-2 md:grid-cols-5 gap-3" id="tarjetasCalculo">
+            <div class="p-4 rounded-2xl border border-slate-200">
+                <p class="text-[11px] text-slate-500">IMC calculado</p>
+                <p class="text-3xl font-extrabold text-slate-900" id="imc">@req.Imc.ToString("0.0")</p>
+                <span class="inline-block mt-1 px-2 py-0.5 rounded-md text-[11px] font-bold @ChipEstado(req.EstadoNutricional)">@req.EstadoNutricional</span>
+            </div>
+            <div class="p-4 rounded-2xl border border-slate-200">
+                <p class="text-[11px] text-slate-500">Calorías / día</p>
+                <p class="text-3xl font-extrabold text-emerald-700" id="calorias">@req.CaloriasDia.ToString("0")</p>
+                <p class="text-[11px] text-slate-400">kcal recomendadas</p>
+            </div>
+            @foreach (var m in new[] { req.Proteinas, req.Carbohidratos, req.Grasas })
+            {
+                <div class="p-4 rounded-2xl border border-slate-200">
+                    <p class="text-[11px] text-slate-500">@m.Nombre</p>
+                    <p class="text-3xl font-extrabold text-slate-900">@m.Gramos.ToString("0") g</p>
+                    <p class="text-[11px] text-slate-400">@m.Porcentaje% del día</p>
+                </div>
+            }
+        </div>
+
+        <div class="mt-4 p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-sm text-emerald-900" id="estrategia">
+            <strong>Recomendación del sistema:</strong> @req.Estrategia
+        </div>
+        @foreach (var a in req.Advertencias)
+        {
+            <div class="mt-3 p-3.5 rounded-xl border @(req.RequiereMedico && a.Contains("médico") ? "bg-red-50 border-red-200 text-red-800" : "bg-amber-50 border-amber-200 text-amber-900") text-sm advertencia">⚠️ @a</div>
+        }
+
+        <div class="mt-4 grid md:grid-cols-3 gap-3 text-sm">
+            <div class="p-4 rounded-2xl border border-slate-200"><p class="text-xs font-bold text-emerald-700 mb-1.5">✓ Priorizar</p><ul class="space-y-1 text-slate-700">@foreach (var x in req.Priorizar) { <li>• @x</li> }</ul></div>
+            <div class="p-4 rounded-2xl border border-slate-200"><p class="text-xs font-bold text-red-700 mb-1.5">✗ Limitar</p><ul class="space-y-1 text-slate-700">@foreach (var x in req.Limitar) { <li>• @x</li> }</ul></div>
+            <div class="p-4 rounded-2xl border border-slate-200" id="consejos"><p class="text-xs font-bold text-[#6d28d9] mb-1.5">💡 Consejos</p><ul class="space-y-1 text-slate-700">@foreach (var x in req.Consejos.Take(5)) { <li>• @x</li> }</ul></div>
+        </div>
+
+        @* ---------------- HU-23: menú diario sugerido ---------------- *@
+        <div class="mt-7 flex flex-wrap items-center justify-between gap-3">
+            <div>
+                <h2 class="text-lg font-extrabold text-slate-900">Menú diario sugerido</h2>
+                <p class="text-xs text-slate-500">Opción @res.Opcion · @res.CaloriasTotales.ToString("0") kcal en total (meta @req.CaloriasDia.ToString("0")) · P @res.ProteinasTotales g · C @res.CarbohidratosTotales g · G @res.GrasasTotales g</p>
+                @if (res.AlimentosExcluidos.Count > 0)
+                {
+                    <p class="text-[11px] text-amber-700 mt-0.5" id="excluidos">Sin: @string.Join(", ", res.AlimentosExcluidos) (alergias o restricciones: @res.Alergias)</p>
+                }
+            </div>
+            <div class="flex gap-2">
+                <a href="@Model.UrlOpcion(res.Opcion + 1)" class="px-4 py-2 rounded-lg text-sm font-semibold border border-[#c4b5fd] text-[#6d28d9] bg-white hover:bg-[#f5f3ff]" id="btnOtraOpcion">↻ Otra opción</a>
+                @if (!Model.EsEstudiante && !Model.EsCalculadora && res.PerfilEstudianteId != null)
+                {
+                    <form method="post" asp-page-handler="Asignar" asp-route-perfilId="@res.PerfilEstudianteId" asp-route-fecha="@Model.FechaMenu.ToString("yyyy-MM-dd")" asp-route-opcion="@res.Opcion">
+                        <button class="px-4 py-2 rounded-lg text-sm font-bold bg-[#7c3aed] text-white hover:bg-[#6d28d9]" id="btnAsignar">Asignar este menú para el @Model.FechaMenu.ToString("dd/MM")</button>
+                    </form>
+                }
+            </div>
+        </div>
+        <div class="mt-4 grid md:grid-cols-2 gap-4" id="menuSugerido">
+            @foreach (var c in res.Comidas)
+            {
+                <div class="p-5 rounded-2xl border border-slate-200 comida-sugerida">
+                    <div class="flex items-start justify-between gap-3">
+                        <div>
+                            <p class="text-[11px] font-extrabold uppercase tracking-wider text-[#6d28d9]">@c.TipoComida</p>
+                            <p class="font-bold text-slate-900 mt-0.5">@c.Titulo</p>
+                            <p class="text-xs text-slate-500">@c.Descripcion</p>
+                        </div>
+                        <div class="text-right shrink-0">
+                            <p class="text-sm font-extrabold text-slate-800">@c.Resumen.Calorias.Valor.ToString("0") kcal</p>
+                            <span class="inline-block mt-1 px-2 py-0.5 rounded-md text-[10px] font-bold @ChipSemaforo(c.Resumen.Semaforo)">@c.Resumen.SemaforoTitulo</span>
+                        </div>
+                    </div>
+                    <ul class="mt-3 divide-y divide-slate-100 text-sm">
+                        @foreach (var it in c.Resumen.Items)
+                        {
+                            <li class="py-1.5 flex items-center gap-2"><span>@it.Icono</span><span class="flex-1 text-slate-700">@it.Nombre</span><span class="text-xs text-slate-500">@it.Cantidad.ToString("0.#") @(it.Unidad == "unid" ? "unid." : it.Unidad) · @it.Calorias.ToString("0") kcal</span></li>
+                        }
+                    </ul>
+                </div>
+            }
+        </div>
+        @if (Model.EsEstudiante)
+        {
+            <p class="mt-5 text-xs text-slate-500">Este menú es una sugerencia automática según tu diagnóstico. Sigue siempre el menú que te asigne tu nutricionista en "Mis menús".</p>
+        }
+    }
+</div>

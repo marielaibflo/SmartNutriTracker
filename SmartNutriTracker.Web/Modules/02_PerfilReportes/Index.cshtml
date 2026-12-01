@@ -1,0 +1,80 @@
+@page "/Modules/02_PerfilReportes"
+@model SmartNutriTracker.Web.Modules.PerfilReportes.IndexModel
+@{
+    Layout = "/Pages/Shared/_Layout.cshtml";
+    ViewData["Title"] = "Módulo 02: Perfil y Reportes (Equipo 2)";
+    var esDocente = Model.Rol == "Docente" || Model.Rol == "Admin";
+    var esEstudiante = Model.Rol == "Estudiante";
+    var esMedico = Model.Rol == "Médico";
+    var puedeVerReporte = esDocente || esMedico || Model.Rol == "Nutricionista";
+}
+
+<div class="bg-white rounded-3xl p-8 border border-slate-200 shadow-sm space-y-6">
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-100 pb-6">
+        <div>
+            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-blue-100 text-blue-800 mb-2">
+                📋 Equipo 2 &bull; HU-08 a HU-12
+            </span>
+            <h1 class="text-2xl font-extrabold text-slate-900">Perfil y Reportes</h1>
+            <p class="text-sm text-slate-500 mt-1">
+                Registro de estudiantes, perfil con IMC y objetivos, reportes semanales y dashboard docente.
+            </p>
+        </div>
+        <a href="/swagger" target="_blank" class="px-4 py-2.5 rounded-xl bg-[#059669] hover:bg-[#047857] text-white text-xs font-bold transition shrink-0">
+            ⚡ Abrir Swagger UI
+        </a>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        @if (esDocente)
+        {
+            <a href="/Modules/02_PerfilReportes/Registro" class="p-5 rounded-2xl border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/40 transition space-y-1">
+                <span class="text-[11px] font-bold text-emerald-700">HU-08</span>
+                <h3 class="font-extrabold text-slate-900">👩‍🎓 Registro de estudiantes</h3>
+                <p class="text-xs text-slate-500">Registra estudiantes con sus datos físicos para iniciar su historial nutricional.</p>
+            </a>
+        }
+
+        <a href="/Modules/02_PerfilReportes/Perfil" class="p-5 rounded-2xl border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/40 transition space-y-1">
+            <span class="text-[11px] font-bold text-emerald-700">HU-09</span>
+            <h3 class="font-extrabold text-slate-900">🧍 Mi perfil</h3>
+            <p class="text-xs text-slate-500">Información personal, IMC, objetivo e historial de mediciones.</p>
+        </a>
+
+        @if (esEstudiante)
+        {
+            <a href="/Modules/02_PerfilReportes/Editar" class="p-5 rounded-2xl border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/40 transition space-y-1">
+                <span class="text-[11px] font-bold text-emerald-700">HU-10</span>
+                <h3 class="font-extrabold text-slate-900">✏️ Editar mi perfil</h3>
+                <p class="text-xs text-slate-500">Actualiza tu peso, talla y objetivo para recomendaciones más precisas.</p>
+            </a>
+        }
+
+        @if (puedeVerReporte)
+        {
+            <a href="/Modules/02_PerfilReportes/ReporteSemanal" class="p-5 rounded-2xl border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/40 transition space-y-1">
+                <span class="text-[11px] font-bold text-emerald-700">HU-11</span>
+                <h3 class="font-extrabold text-slate-900">📈 Reporte nutricional semanal</h3>
+                <p class="text-xs text-slate-500">Seguimiento automático por estudiante, con exportación a CSV.</p>
+            </a>
+        }
+
+        @if (esMedico)
+        {
+            <a href="/Modules/02_PerfilReportes/Dashboard" class="p-5 rounded-2xl border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/40 transition space-y-1">
+                <span class="text-[11px] font-bold text-emerald-700">Rol Médico</span>
+                <h3 class="font-extrabold text-slate-900">🩺 Ver estudiantes</h3>
+                <p class="text-xs text-slate-500">Lista de todos los estudiantes con IMC, clasificación, riesgo y alertas (solo lectura).</p>
+            </a>
+        }
+
+        @if (esDocente)
+        {
+            <a href="/Modules/02_PerfilReportes/Dashboard" class="p-5 rounded-2xl border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/40 transition space-y-1">
+                <span class="text-[11px] font-bold text-emerald-700">HU-12</span>
+                <h3 class="font-extrabold text-slate-900">📊 Dashboard docente</h3>
+                <p class="text-xs text-slate-500">Estado general de tus estudiantes y alertas de riesgo.</p>
+            </a>
+        }
+    </div>
+</div>

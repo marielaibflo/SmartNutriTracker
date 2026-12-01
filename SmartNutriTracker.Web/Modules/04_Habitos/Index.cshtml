@@ -1,0 +1,72 @@
+@page "/Modules/04_Habitos"
+@model SmartNutriTracker.Web.Modules.Habitos.IndexModel
+@{
+    Layout = "/Pages/Shared/_Layout.cshtml";
+    ViewData["Title"] = "Hábitos diarios de los estudiantes";
+    var hoy = DateTime.Today;
+}
+
+<div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-6">
+    <div>
+        <p class="text-[11px] font-bold text-teal-700">MÓDULO 04 · REGISTRO DE HÁBITOS · HU-19 a HU-22</p>
+        <h1 class="text-3xl font-extrabold text-[#1a2a4a] mt-1">Hábitos diarios</h1>
+        <p class="text-sm text-slate-500 mt-1 max-w-2xl">Lo que cada estudiante registra día a día: sueño, agua, actividad, alimentación real. Revisa su constancia, asigna metas y corrige registros.</p>
+    </div>
+    <form method="get" class="flex gap-2">
+        <input name="buscar" value="@Model.Buscar" placeholder="Buscar estudiante o curso" class="px-3 py-2 rounded-lg border border-slate-300 text-sm w-64" />
+        <button class="px-3 py-2 rounded-lg text-sm font-semibold border border-slate-300 bg-white hover:bg-slate-50">Buscar</button>
+    </form>
+</div>
+
+<div class="bg-white rounded-xl border border-slate-200 overflow-x-auto">
+    <table class="w-full text-sm" id="tablaHabitos">
+        <thead>
+            <tr class="bg-slate-50 text-slate-500 text-[11px] uppercase tracking-wider border-b border-slate-200">
+                <th class="text-left font-bold px-4 py-3">Estudiante</th>
+                <th class="text-left font-bold px-4 py-3">Último registro</th>
+                <th class="text-left font-bold px-4 py-3">Constancia (7 días)</th>
+                <th class="text-left font-bold px-4 py-3">Puntaje promedio</th>
+                <th class="text-left font-bold px-4 py-3">Tendencia</th>
+                <th class="text-left font-bold px-4 py-3">Metas</th>
+                <th class="text-right font-bold px-4 py-3">Acciones</th>
+            </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+            @if (Model.Estudiantes.Count == 0)
+            {
+                <tr><td colspan="7" class="px-4 py-10 text-center text-slate-500">No hay estudiantes con ese filtro.</td></tr>
+            }
+            @foreach (var e in Model.Estudiantes)
+            {
+                var dias = e.UltimoRegistro is DateTime u ? (hoy - u.Date).Days : (int?)null;
+                <tr class="hover:bg-slate-50">
+                    <td class="px-4 py-3">
+                        <div class="flex items-center gap-3">
+                            <partial name="/Pages/Shared/_Avatar.cshtml" model='(e.UsuarioId, e.Nombre, "w-9 h-9")' />
+                            <div>
+                                <a href="/Modules/04_Habitos/Historial?perfilId=@e.PerfilEstudianteId" class="font-bold text-slate-800 hover:text-teal-700">@e.Nombre</a>
+                                <p class="text-[11px] text-slate-400">@e.Curso</p>
+                            </div>
+                        </div>
+                    </td>
+                    <td class="px-4 py-3 text-slate-600">
+                        @(dias switch { null => "Nunca", 0 => "Hoy", 1 => "Ayer", _ => $"Hace {dias} días" })
+                    </td>
+                    <td class="px-4 py-3">
+                        <div class="flex items-center gap-2">
+                            <div class="w-24 h-2 rounded-full bg-slate-100 overflow-hidden"><div class="h-full bg-teal-500" style="width:@(e.DiasRegistrados7 * 100 / 7)%"></div></div>
+                            <span class="text-xs text-slate-600">@e.DiasRegistrados7/7</span>
+                        </div>
+                    </td>
+                    <td class="px-4 py-3 font-bold text-slate-800">@(e.PuntajePromedio7?.ToString("0") ?? "—")</td>
+                    <td class="px-4 py-3"><partial name="/Modules/04_Habitos/Shared/_Tendencia.cshtml" model="e.Tendencia" /></td>
+                    <td class="px-4 py-3 text-xs">@(e.MetasPersonalizadas ? "Personalizadas" : "Recomendadas por edad")</td>
+                    <td class="px-4 py-3 text-right whitespace-nowrap">
+                        <a href="/Modules/04_Habitos/Historial?perfilId=@e.PerfilEstudianteId" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 bg-white hover:bg-slate-50">Historial y metas</a>
+                        <a href="/Modules/04_Habitos/Dia?perfilId=@e.PerfilEstudianteId" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-teal-600 text-white hover:bg-teal-700">Ver hoy</a>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>

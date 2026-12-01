@@ -1,0 +1,64 @@
+# HU-31: Integración continua de SmartNutriTracker.
+# En cada push o pull request GitHub compila la solución y ejecuta todas las pruebas xUnit
+# (módulos 1 a 6). Si algo falla, el commit aparece con ❌ en GitHub.
+name: CI - Compilar y probar
+
+on:
+  push:
+    branches: [ main, master, develop ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compilar-y-probar:
+    name: Compilar y ejecutar pruebas
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v4
+
+      - name: Instalar .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Restaurar paquetes NuGet
+        run: dotnet restore SmartNutriTracker.sln
+
+      - name: Compilar (Release)
+        run: dotnet build SmartNutriTracker.sln --configuration Release --no-restore
+
+      - name: Ejecutar pruebas xUnit
+        run: >
+          dotnet test SmartNutriTracker.Tests/SmartNutriTracker.Tests.csproj
+          --configuration Release --no-build
+          --logger "trx;LogFileName=resultados.trx"
+          --logger "console;verbosity=normal"
+          --results-directory TestResults
+
+      - name: Resumen de pruebas
+        if: always()
+        shell: bash
+        run: |
+          f=TestResults/resultados.trx
+          if [ -f "$f" ]; then
+            total=$(grep -o 'total="[0-9]*"' "$f" | head -1 | grep -o '[0-9]*')
+            pasaron=$(grep -o 'passed="[0-9]*"' "$f" | head -1 | grep -o '[0-9]*')
+            fallaron=$(grep -o 'failed="[0-9]*"' "$f" | head -1 | grep -o '[0-9]*')
+            echo "## 🧪 Pruebas SmartNutriTracker" >> "$GITHUB_STEP_SUMMARY"
+            echo "| Total | ✅ Pasaron | ❌ Fallaron |" >> "$GITHUB_STEP_SUMMARY"
+            echo "|---|---|---|" >> "$GITHUB_STEP_SUMMARY"
+            echo "| $total | $pasaron | $fallaron |" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Guardar resultados
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: resultados-pruebas
+          path: TestResults

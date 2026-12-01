@@ -1,0 +1,137 @@
+@page "/Modules/03_Alimentos/Menus/Detalle/{id:int}"
+@model SmartNutriTracker.Web.Modules.Alimentos.Menus.DetalleModel
+@using SmartNutriTracker.Web.Modules.Alimentos.Models
+@{
+    Layout = "/Pages/Shared/_Layout.cshtml";
+    var m = Model.Menu;
+    var r = m.Resumen;
+    ViewData["Title"] = m.Nombre;
+    var colorSem = r.Semaforo switch { "Verde" => "#22c55e", "Amarillo" => "#f59e0b", _ => "#ef4444" };
+    var fondoSem = r.Semaforo switch { "Verde" => "bg-green-50 border-green-200", "Amarillo" => "bg-amber-50 border-amber-200", _ => "bg-red-50 border-red-200" };
+}
+
+@if (!Model.SoloLectura)
+{
+    <partial name="/Modules/03_Alimentos/Shared/_NavModulo.cshtml" />
+}
+
+<div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-6">
+    <div>
+        <p class="text-xs text-slate-500"><a href="/Dashboard" class="hover:underline">Dashboard</a> / <a href="/Modules/03_Alimentos/Menus" class="hover:underline">Menús Diarios</a> / Detalle</p>
+        <h1 class="text-3xl font-extrabold text-[#1a2a4a] mt-1">Resumen del Menú</h1>
+        <p class="text-sm text-slate-500 mt-1">Valor nutricional total y verificación de si es saludable (HU-17).</p>
+    </div>
+    <div class="flex flex-wrap gap-2 no-print">
+        @if (Model.SoloLectura)
+        {
+            <a href="/Modules/03_Alimentos/MiNutricion" class="px-4 py-2 rounded-lg text-sm font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50">← Mi nutrición</a>
+            <button type="button" onclick="window.print()" class="px-4 py-2 rounded-lg text-sm font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50">🖨 Imprimir</button>
+        }
+        else
+        {
+        <a href="/Modules/03_Alimentos/Menus/Crear?id=@m.Id" class="px-4 py-2 rounded-lg text-sm font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50">✏ Editar</a>
+        <a href="/Modules/03_Alimentos/Menus/Crear?clonarDe=@m.Id" class="px-4 py-2 rounded-lg text-sm font-semibold border border-slate-200 bg-white text-[#3b82f6] hover:bg-blue-50">⧉ Clonar Menú</a>
+        <button type="button" onclick="window.print()" class="px-4 py-2 rounded-lg text-sm font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50">🖨 Imprimir</button>
+        <button type="button" id="btnEliminarMenu" class="px-4 py-2 rounded-lg text-sm font-bold bg-red-50 text-red-700 hover:bg-[#ef4444] hover:text-white transition">🗑 Eliminar</button>
+        }
+    </div>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <div class="lg:col-span-2 space-y-5">
+        <!-- Encabezado del menú -->
+        <div class="rounded-xl bg-[#1a2a4a] text-white px-6 py-5">
+            <h2 class="text-xl font-extrabold">Menú: @m.Nombre</h2>
+            <p class="text-xs text-slate-300 mt-1 flex flex-wrap gap-x-4 gap-y-1">
+                <span>📅 @m.Fecha.ToString("dd/MM/yyyy")</span>
+                <span>@Catalogos.IconoTipoComida(m.TipoComida) @m.TipoComida</span>
+                <span>👤 @(m.EstudianteNombre ?? "Menú general (sin estudiante asignado)")</span>
+            </p>
+            @if (!string.IsNullOrWhiteSpace(m.Observaciones))
+            {
+                <p class="text-xs text-slate-200 mt-3 italic">“@m.Observaciones”</p>
+            }
+        </div>
+
+        <!-- Tabla de alimentos -->
+        <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
+            <table class="w-full min-w-[620px] text-sm">
+                <thead>
+                    <tr class="bg-[#f3f4f6] text-[11px] uppercase tracking-wider text-slate-500">
+                        <th class="text-left font-bold px-5 py-3">Alimento</th>
+                        <th class="text-left font-bold px-3 py-3">Cantidad</th>
+                        <th class="text-right font-bold px-3 py-3">Proteínas</th>
+                        <th class="text-right font-bold px-3 py-3">Carbohidratos</th>
+                        <th class="text-right font-bold px-3 py-3">Grasas</th>
+                        <th class="text-right font-bold px-5 py-3">Kcal</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    @foreach (var i in m.Items)
+                    {
+                        <tr>
+                            <td class="px-5 py-3">
+                                <span class="mr-1">@i.Icono</span><span class="font-semibold text-slate-800">@i.Nombre</span>
+                                @if (i.EstadoPorcion != "Adecuado") { <span class="ml-2 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-700">@i.EstadoPorcion</span> }
+                            </td>
+                            <td class="px-3 py-3 text-slate-600 whitespace-nowrap">
+                                @i.Cantidad.ToString("0.#") @(i.Unidad == "unid" ? (i.Cantidad == 1 ? "unidad" : "unidades") : i.Unidad)
+                                @if (i.Unidad == "unid") { <span class="text-[11px] text-slate-400">(≈@i.Gramos.ToString("0") g)</span> }
+                            </td>
+                            <td class="px-3 py-3 text-right text-slate-600">@i.Proteinas.ToString("0.#") g</td>
+                            <td class="px-3 py-3 text-right text-slate-600">@i.Carbohidratos.ToString("0.#") g</td>
+                            <td class="px-3 py-3 text-right text-slate-600">@i.Grasas.ToString("0.#") g</td>
+                            <td class="px-5 py-3 text-right font-semibold text-slate-700">@i.Calorias.ToString("0") kcal</td>
+                        </tr>
+                    }
+                </tbody>
+                <tfoot>
+                    <tr class="border-t-2 border-slate-200 font-extrabold">
+                        <td class="px-5 py-3 text-[#1a2a4a]">Total</td>
+                        <td class="px-3 py-3 text-slate-500 text-xs">≈@r.TotalGramos.ToString("0") g</td>
+                        <td class="px-3 py-3 text-right">@r.Proteinas.Valor.ToString("0.#") g</td>
+                        <td class="px-3 py-3 text-right">@r.Carbohidratos.Valor.ToString("0.#") g</td>
+                        <td class="px-3 py-3 text-right">@r.Grasas.Valor.ToString("0.#") g</td>
+                        <td class="px-5 py-3 text-right text-[#22c55e]">@r.Calorias.Valor.ToString("0") kcal</td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+
+        <!-- Semáforo -->
+        <div class="rounded-xl border p-5 flex items-center gap-4 @fondoSem">
+            <span class="w-12 h-12 rounded-full shrink-0" style="background:@colorSem"></span>
+            <div>
+                <p class="font-extrabold text-[#1a2a4a]">@r.SemaforoTitulo</p>
+                <p class="text-sm text-slate-600">@r.SemaforoDescripcion</p>
+            </div>
+        </div>
+
+        <p class="text-[11px] text-slate-400">
+            Creado el @m.FechaCreacion.ToString("dd/MM/yyyy HH:mm")@(m.CreadoPor != null ? $" por {m.CreadoPor}" : "")@(m.FechaModificacion != null ? $" · Última modificación {m.FechaModificacion:dd/MM/yyyy HH:mm}" : "")
+        </p>
+
+        <a href="@(Model.SoloLectura ? "/Modules/03_Alimentos/MiNutricion" : "/Modules/03_Alimentos/Menus")" class="inline-block text-sm font-semibold text-slate-600 hover:text-[#3b82f6] no-print">← @(Model.SoloLectura ? "Volver a Mi nutrición" : "Volver a Menús Diarios")</a>
+    </div>
+
+    <div>
+        <partial name="/Modules/03_Alimentos/Shared/_ResumenNutricional.cshtml" model="r" />
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="/Modules/03_Alimentos/Shared/_ComunUi.cshtml" />
+    <script>
+        document.getElementById('btnEliminarMenu')?.addEventListener('click', () => {
+            NT.confirmar({
+                titulo: '¿Eliminar menú?',
+                mensaje: @Json.Serialize($"Se eliminará el menú \"{m.Nombre}\" y sus alimentos asignados. Esta acción no se puede deshacer."),
+                accion: async () => {
+                    const r = await NT.api('/api/menus/@m.Id', 'DELETE');
+                    if (r.ok) { NT.toastDespues('Menú eliminado', @Json.Serialize(m.Nombre)); location.href = '/Modules/03_Alimentos/Menus'; return null; }
+                    return (r.data && r.data.mensaje) || 'No se pudo eliminar el menú.';
+                }
+            });
+        });
+    </script>
+}

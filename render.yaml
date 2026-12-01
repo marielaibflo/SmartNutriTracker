@@ -1,0 +1,18 @@
+# Render Blueprint: crea el servicio web de SmartNutriTracker (plan gratuito) desde este repositorio.
+services:
+  - type: web
+    name: smartnutritracker
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /Account/Login
+    autoDeploy: true
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      # Clave para firmar los tokens JWT de la API (Render la genera sola y la mantiene entre reinicios).
+      - key: JwtSettings__SecretKey
+        generateValue: true
+      # Panel de cuentas de prueba en el login: "false" en internet por seguridad.
+      - key: Seguridad__MostrarCuentasDemo
+        value: "false"

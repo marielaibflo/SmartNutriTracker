@@ -1,0 +1,209 @@
+@page "/Modules/02_PerfilReportes/Dashboard"
+@model SmartNutriTracker.Web.Modules.PerfilReportes.DashboardModel
+@using System.Globalization
+@using SmartNutriTracker.Web.Modules.PerfilReportes.Services
+@{
+    Layout = "/Pages/Shared/_Layout.cshtml";
+    var esMedico = User.IsInRole("Médico");
+    ViewData["Title"] = esMedico ? "Estudiantes (vista médica)" : "Dashboard docente";
+    var d = Model.Datos;
+    var total = d.TotalEstudiantes;
+
+    string Pct(int n) => total == 0 ? "0" : (n * 100.0 / total).ToString("0.0", CultureInfo.InvariantCulture);
+
+    var segmentos = new[]
+    {
+        (Nombre: CalculosNutricionales.BajoPeso, Color: "bg-sky-400"),
+        (Nombre: CalculosNutricionales.Normal, Color: "bg-emerald-400"),
+        (Nombre: CalculosNutricionales.Sobrepeso, Color: "bg-amber-400"),
+        (Nombre: CalculosNutricionales.Obesidad, Color: "bg-red-400")
+    };
+}
+
+<div class="space-y-6">
+    <div>
+        <a href="/Modules/02_PerfilReportes" class="text-xs font-semibold text-emerald-700 hover:underline">&larr; Volver al módulo</a>
+        <span class="block mt-2 text-[11px] font-bold text-emerald-700">HU-12</span>
+        <h1 class="text-2xl font-extrabold text-slate-900">@(esMedico ? "Estudiantes (vista médica)" : "Dashboard docente")</h1>
+        <p class="text-sm text-slate-500">@(esMedico ? "Estado nutricional de todos los estudiantes del colegio (solo lectura)." : "Estado nutricional general de tus estudiantes.")</p>
+    </div>
+
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white rounded-2xl p-4 border border-slate-200">
+            <p class="text-xs text-slate-500">Estudiantes</p>
+            <p class="text-3xl font-extrabold text-slate-900">@d.TotalEstudiantes</p>
+            <p class="text-[11px] text-slate-400">IMC promedio @d.ImcPromedio.ToString("0.0")</p>
+        </div>
+        <div class="bg-white rounded-2xl p-4 border border-slate-200">
+            <p class="text-xs text-slate-500">Medidos esta semana</p>
+            <p class="text-3xl font-extrabold text-emerald-700">@d.MedidosEstaSemana</p>
+            <a href="/Modules/02_PerfilReportes/ReporteSemanal" class="text-[11px] font-bold text-emerald-700 hover:underline">Ver reporte semanal</a>
+        </div>
+        <div class="bg-white rounded-2xl p-4 border border-slate-200">
+            <p class="text-xs text-slate-500">En riesgo (IMC)</p>
+            <p class="text-3xl font-extrabold text-red-600">@d.EnRiesgo</p>
+            <p class="text-[11px] text-slate-400">Bajo peso u obesidad</p>
+        </div>
+        <div class="bg-white rounded-2xl p-4 border border-slate-200">
+            <p class="text-xs text-slate-500">Medición desactualizada</p>
+            <p class="text-3xl font-extrabold text-amber-600">@d.MedicionDesactualizada</p>
+            <p class="text-[11px] text-slate-400">Más de 30 días sin medir</p>
+        </div>
+    </div>
+
+    @if (total == 0)
+    {
+        <div class="bg-white rounded-3xl p-8 border border-slate-200 shadow-sm">
+            <h2 class="font-extrabold text-slate-900">Aún no hay estudiantes</h2>
+            <p class="text-sm text-slate-500 mt-1">
+                @if (esMedico)
+                {
+                    <text>Cuando un docente registre estudiantes, aparecerán aquí.</text>
+                }
+                else
+                {
+                    <text>Registra tu primer estudiante en
+                    <a href="/Modules/02_PerfilReportes/Registro" class="text-emerald-700 font-bold hover:underline">Registro de estudiantes</a>
+                    para ver aquí el estado general.</text>
+                }
+            </p>
+        </div>
+    }
+    else
+    {
+        <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+            <div class="xl:col-span-2 bg-white rounded-3xl p-6 border border-slate-200 shadow-sm space-y-4">
+                <h2 class="font-extrabold text-slate-900">Distribución por clasificación de IMC</h2>
+
+                <div class="flex h-5 rounded-full overflow-hidden bg-slate-100">
+                    @foreach (var s in segmentos)
+                    {
+                        var cantidad = d.PorClasificacion.TryGetValue(s.Nombre, out var c) ? c : 0;
+                        if (cantidad > 0)
+                        {
+                            <div class="@s.Color" style="width:@(Pct(cantidad))%" title="@s.Nombre: @cantidad"></div>
+                        }
+                    }
+                </div>
+
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+                    @foreach (var s in segmentos)
+                    {
+                        var cantidad = d.PorClasificacion.TryGetValue(s.Nombre, out var c2) ? c2 : 0;
+                        <div class="p-3 rounded-2xl border @CalculosNutricionales.ClasesClasificacion(s.Nombre)">
+                            <p class="font-bold">@s.Nombre</p>
+                            <p class="text-2xl font-extrabold">@cantidad</p>
+                            <p class="opacity-70">@Pct(cantidad)%</p>
+                        </div>
+                    }
+                </div>
+
+                <h3 class="font-extrabold text-slate-900 pt-2">Por curso</h3>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-xs">
+                        <thead>
+                            <tr class="text-left text-slate-500 border-b border-slate-200">
+                                <th class="py-2 pr-3">Curso</th>
+                                <th class="py-2 pr-3">Total</th>
+                                <th class="py-2 pr-3">Bajo peso</th>
+                                <th class="py-2 pr-3">Normal</th>
+                                <th class="py-2 pr-3">Sobrepeso</th>
+                                <th class="py-2 pr-3">Obesidad</th>
+                                <th class="py-2">IMC prom.</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var c in d.Cursos)
+                            {
+                                <tr class="border-b border-slate-100">
+                                    <td class="py-2 pr-3 font-semibold text-slate-800">@c.Curso</td>
+                                    <td class="py-2 pr-3">@c.Total</td>
+                                    <td class="py-2 pr-3">@c.BajoPeso</td>
+                                    <td class="py-2 pr-3">@c.Normal</td>
+                                    <td class="py-2 pr-3">@c.Sobrepeso</td>
+                                    <td class="py-2 pr-3">@c.Obesidad</td>
+                                    <td class="py-2">@c.ImcPromedio.ToString("0.0")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-3xl p-6 border border-slate-200 shadow-sm space-y-3">
+                <h2 class="font-extrabold text-slate-900">🚨 Alertas (@d.Alertas.Count)</h2>
+                @if (d.Alertas.Count == 0)
+                {
+                    <p class="text-sm text-slate-500">Sin alertas. Todos los estudiantes están en rango normal.</p>
+                }
+                else
+                {
+                    <ul class="space-y-2 max-h-96 overflow-y-auto">
+                        @foreach (var a in d.Alertas)
+                        {
+                            <li class="p-3 rounded-2xl border border-slate-200 text-xs">
+                                <div class="flex items-center justify-between gap-2">
+                                    <a href="/Modules/02_PerfilReportes/Perfil/@a.EstudianteId" class="font-bold text-slate-900 hover:underline">@a.Nombre</a>
+                                    <span class="px-2 py-0.5 rounded-md font-bold @CalculosNutricionales.ClasesRiesgo(a.Nivel)">@a.Nivel</span>
+                                </div>
+                                <p class="text-slate-500">@a.Curso &bull; @a.Motivo</p>
+                            </li>
+                        }
+                    </ul>
+                }
+            </div>
+        </div>
+
+        <div class="bg-white rounded-3xl p-6 border border-slate-200 shadow-sm">
+            <div class="flex items-center justify-between mb-3">
+                <h2 class="font-extrabold text-slate-900">@(esMedico ? "Estudiantes" : "Mis estudiantes")</h2>
+                @if (!esMedico)
+                {
+                    <a href="/Modules/02_PerfilReportes/Registro" class="text-xs font-bold text-emerald-700 hover:underline">+ Registrar estudiante</a>
+                }
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-xs">
+                    <thead>
+                        <tr class="text-left text-slate-500 border-b border-slate-200">
+                            <th class="py-2 pr-3">Estudiante</th>
+                            <th class="py-2 pr-3">Curso</th>
+                            <th class="py-2 pr-3">Peso</th>
+                            <th class="py-2 pr-3">IMC</th>
+                            <th class="py-2 pr-3">Clasificación</th>
+                            <th class="py-2 pr-3">Riesgo</th>
+                            <th class="py-2 pr-3">Última medición</th>
+                            <th class="py-2"></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var e in d.Estudiantes)
+                        {
+                            <tr class="border-b border-slate-100">
+                                <td class="py-2 pr-3 font-semibold text-slate-800">@e.Nombre</td>
+                                <td class="py-2 pr-3">@e.Curso</td>
+                                <td class="py-2 pr-3">@e.PesoKg.ToString("0.0") kg</td>
+                                <td class="py-2 pr-3 font-bold">@e.Imc.ToString("0.0")</td>
+                                <td class="py-2 pr-3">
+                                    <span class="px-2 py-0.5 rounded-md border font-bold @CalculosNutricionales.ClasesClasificacion(e.Clasificacion)">@e.Clasificacion</span>
+                                </td>
+                                <td class="py-2 pr-3">
+                                    <span class="px-2 py-0.5 rounded-md font-bold @CalculosNutricionales.ClasesRiesgo(e.Riesgo)">@e.Riesgo</span>
+                                </td>
+                                <td class="py-2 pr-3">@(e.UltimaMedicion.HasValue ? e.UltimaMedicion.Value.ToString("dd/MM/yyyy") : "—")</td>
+                                <td class="py-2 text-right whitespace-nowrap">
+                                    <a class="text-emerald-700 font-bold hover:underline" href="/Modules/02_PerfilReportes/Perfil/@e.Id">Ver</a>
+                                    @if (!esMedico)
+                                    {
+                                        <text>&bull;</text>
+                                        <a class="text-emerald-700 font-bold hover:underline" href="/Modules/02_PerfilReportes/Editar/@e.Id">Editar</a>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+</div>

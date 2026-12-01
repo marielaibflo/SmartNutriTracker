@@ -1,0 +1,434 @@
+@page "/Modules/01_Autenticacion/Usuarios"
+@model SmartNutriTracker.Web.Modules.Autenticacion.UsuariosModel
+@{
+    Layout = "/Pages/Shared/_Layout.cshtml";
+    ViewData["Title"] = "Gestión de usuarios";
+    var idActual = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+    var claseInput = "w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#059669]";
+}
+
+<div class="space-y-6">
+
+    <!-- Encabezado -->
+    <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 mb-2">
+                🛡️ Solo Administrador
+            </span>
+            <h1 class="text-2xl font-extrabold text-slate-900">Gestión de usuarios y roles</h1>
+            <p class="text-sm text-slate-500 mt-1">Crea cuentas, entrega correo y contraseña, edita o elimina datos.</p>
+        </div>
+        <button type="button" onclick="abrirCrear()"
+                class="px-4 py-2.5 rounded-xl bg-[#059669] hover:bg-[#047857] text-white text-sm font-bold shadow transition shrink-0">
+            + Nuevo usuario
+        </button>
+    </div>
+
+    @if (!string.IsNullOrEmpty(Model.Mensaje))
+    {
+        <div class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-medium">✅ @Model.Mensaje</div>
+    }
+    @if (!string.IsNullOrEmpty(Model.Error))
+    {
+        <div class="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm font-medium">⚠️ @Model.Error</div>
+    }
+
+    <!-- Credenciales para entregar (solo se ven una vez) -->
+    @if (!string.IsNullOrEmpty(Model.CredEmail))
+    {
+        <div class="bg-amber-50 border-2 border-amber-300 rounded-2xl p-5">
+            <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+                <div>
+                    <h2 class="text-base font-extrabold text-amber-900">🔑 Datos de acceso para entregar a @Model.CredNombre</h2>
+                    <p class="text-xs text-amber-800 mt-0.5">Cópialos ahora: por seguridad la contraseña no se vuelve a mostrar.</p>
+                </div>
+                <button type="button" onclick="copiarCredenciales()" id="btnCopiarCred"
+                        class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shrink-0">
+                    📋 Copiar datos
+                </button>
+            </div>
+            <div class="grid sm:grid-cols-3 gap-3 mt-4 text-sm">
+                <div class="bg-white rounded-xl p-3 border border-amber-200">
+                    <p class="text-[11px] font-bold uppercase text-slate-500">Correo</p>
+                    <p class="font-mono font-bold text-slate-900 break-all">@Model.CredEmail</p>
+                </div>
+                <div class="bg-white rounded-xl p-3 border border-amber-200">
+                    <p class="text-[11px] font-bold uppercase text-slate-500">Contraseña</p>
+                    <p class="font-mono font-bold text-slate-900">@Model.CredPassword</p>
+                </div>
+                <div class="bg-white rounded-xl p-3 border border-amber-200">
+                    <p class="text-[11px] font-bold uppercase text-slate-500">Rol</p>
+                    <p class="font-bold text-slate-900">@Model.CredRol</p>
+                </div>
+            </div>
+            <textarea id="txtCredenciales" class="hidden">SmartNutriTracker - Colegio Innovare
+Usuario: @Model.CredNombre
+Correo: @Model.CredEmail
+Contraseña: @Model.CredPassword
+Rol: @Model.CredRol
+Ingresa en la página de inicio de sesión.</textarea>
+        </div>
+    }
+
+    <!-- Filtros -->
+    <form method="get" class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm flex flex-col sm:flex-row gap-3">
+        <input asp-for="Buscar" placeholder="Buscar por nombre o correo..." class="@claseInput sm:flex-1" />
+        <select asp-for="FiltroRol" class="@claseInput sm:w-56">
+            <option value="">Todos los roles</option>
+            @foreach (var r in Model.Roles)
+            {
+                <option value="@r.Nombre">@r.Icono @r.Nombre</option>
+            }
+        </select>
+        <button type="submit" class="px-4 py-2.5 rounded-xl bg-slate-800 text-white text-sm font-bold">Filtrar</button>
+        <a href="/Modules/01_Autenticacion/Usuarios" class="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 text-sm font-bold text-center">Limpiar</a>
+    </form>
+
+    <!-- Tabla de usuarios -->
+    <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm">
+        <h2 class="text-base font-extrabold text-slate-900 mb-4">👥 Usuarios (@Model.Usuarios.Count)</h2>
+        <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+                <thead>
+                    <tr class="border-b border-slate-200 text-slate-500 uppercase">
+                        <th class="py-2.5 px-3">Nombre</th>
+                        <th class="py-2.5 px-3">Correo</th>
+                        <th class="py-2.5 px-3">Rol</th>
+                        <th class="py-2.5 px-3">Equipo / Área</th>
+                        <th class="py-2.5 px-3">Estado</th>
+                        <th class="py-2.5 px-3 text-right">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    @if (Model.Usuarios.Count == 0)
+                    {
+                        <tr><td colspan="6" class="py-6 text-center text-slate-400">No hay usuarios con ese filtro.</td></tr>
+                    }
+                    @foreach (var u in Model.Usuarios)
+                    {
+                        var esYo = u.Id.ToString() == idActual;
+                        <tr class="hover:bg-slate-50">
+                            <td class="py-2.5 px-3 font-semibold text-slate-900">
+                                <img src="/api/usuarios/@u.Id/foto" alt="" loading="lazy" class="inline-block w-7 h-7 rounded-full object-cover mr-2 align-middle bg-slate-100" />
+                                @u.NombreCompleto
+                                @if (esYo) { <span class="ml-1 text-[10px] font-bold text-emerald-700">(tú)</span> }
+                            </td>
+                            <td class="py-2.5 px-3 font-mono text-emerald-700">@u.Email</td>
+                            <td class="py-2.5 px-3">
+                                <span class="px-2.5 py-0.5 rounded-full font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">@u.Rol</span>
+                            </td>
+                            <td class="py-2.5 px-3 text-slate-600">@u.EquipoAsignado</td>
+                            <td class="py-2.5 px-3">
+                                @if (u.Activo)
+                                {
+                                    <span class="px-2 py-0.5 rounded-md font-bold bg-emerald-100 text-emerald-800">Activo</span>
+                                }
+                                else
+                                {
+                                    <span class="px-2 py-0.5 rounded-md font-bold bg-slate-200 text-slate-600">Inactivo</span>
+                                }
+                            </td>
+                            <td class="py-2.5 px-3">
+                                <div class="flex items-center justify-end gap-1.5">
+                                    <button type="button"
+                                            data-id="@u.Id" data-nombre="@u.NombreCompleto" data-email="@u.Email"
+                                            data-rol="@u.Rol" data-equipo="@u.EquipoAsignado" data-activo="@(u.Activo ? "1" : "0")"
+                                            onclick="abrirEditar(this)"
+                                            class="px-2.5 py-1.5 rounded-lg bg-sky-50 text-sky-800 border border-sky-200 font-bold hover:bg-sky-100">
+                                        ✏️ Editar
+                                    </button>
+                                    <form method="post" asp-page-handler="Restablecer" asp-route-id="@u.Id"
+                                          data-confirm="¿Generar una nueva contraseña para @u.NombreCompleto? La anterior dejará de funcionar." onsubmit="return confirm(this.dataset.confirm);">
+                                        <button type="submit" class="px-2.5 py-1.5 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 font-bold hover:bg-amber-100">
+                                            🔑 Nueva clave
+                                        </button>
+                                    </form>
+                                    @if (!esYo)
+                                    {
+                                        <form method="post" asp-page-handler="Eliminar" asp-route-id="@u.Id"
+                                              data-confirm="¿Eliminar la cuenta de @u.NombreCompleto (@u.Email)? Esta acción no se puede deshacer." onsubmit="return confirm(this.dataset.confirm);">
+                                            <button type="submit" class="px-2.5 py-1.5 rounded-lg bg-red-50 text-red-700 border border-red-200 font-bold hover:bg-red-100">
+                                                🗑️ Eliminar
+                                            </button>
+                                        </form>
+                                    }
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Roles -->
+    <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+            <div>
+                <h2 class="text-base font-extrabold text-slate-900">🏷️ Roles / perfiles del sistema</h2>
+                <p class="text-xs text-slate-500">Crea perfiles nuevos (ej. Médico) y luego asígnalos a los usuarios.</p>
+            </div>
+            <button type="button" onclick="abrirCrearRol()"
+                    class="px-4 py-2 rounded-xl bg-[#059669] hover:bg-[#047857] text-white text-xs font-bold shadow shrink-0">
+                + Nuevo rol
+            </button>
+        </div>
+        <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            @foreach (var r in Model.Roles)
+            {
+                var total = Model.UsuariosPorRol.TryGetValue(r.Nombre, out var t) ? t : 0;
+                <div class="rounded-xl border border-slate-200 p-4 flex flex-col justify-between gap-3">
+                    <div>
+                        <div class="flex items-center justify-between">
+                            <p class="font-extrabold text-slate-900">@r.Icono @r.Nombre</p>
+                            <span class="text-[11px] font-bold text-slate-500">@total usuario(s)</span>
+                        </div>
+                        <p class="text-xs text-slate-500 mt-1">@(r.Descripcion ?? "Sin descripción")</p>
+                        @if (r.EsBase) { <p class="text-[10px] font-bold uppercase text-slate-400 mt-1">Rol base</p> }
+                    </div>
+                    <div class="flex gap-1.5">
+                        <button type="button"
+                                data-id="@r.Id" data-nombre="@r.Nombre" data-icono="@r.Icono" data-descripcion="@r.Descripcion" data-base="@(r.EsBase ? "1" : "0")"
+                                onclick="abrirEditarRol(this)"
+                                class="px-2.5 py-1.5 rounded-lg bg-sky-50 text-sky-800 border border-sky-200 text-xs font-bold hover:bg-sky-100">
+                            ✏️ Editar
+                        </button>
+                        @if (!r.EsBase)
+                        {
+                            <form method="post" asp-page-handler="EliminarRol" asp-route-id="@r.Id"
+                                  data-confirm="¿Eliminar el rol @r.Nombre?" onsubmit="return confirm(this.dataset.confirm);">
+                                <button type="submit" class="px-2.5 py-1.5 rounded-lg bg-red-50 text-red-700 border border-red-200 text-xs font-bold hover:bg-red-100">
+                                    🗑️ Eliminar
+                                </button>
+                            </form>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+<!-- MODAL: CREAR / EDITAR USUARIO -->
+<div id="modalUsuario" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 p-4">
+    <div class="w-full max-w-md bg-white rounded-3xl shadow-2xl p-6 max-h-[92vh] overflow-y-auto">
+        <div class="flex items-start justify-between mb-4">
+            <h3 id="tituloModal" class="text-lg font-extrabold text-slate-900">Nuevo usuario</h3>
+            <button type="button" onclick="cerrar('modalUsuario')" class="text-slate-400 hover:text-slate-700 text-xl leading-none">&times;</button>
+        </div>
+        <form method="post" id="formUsuario" asp-page-handler="Crear" class="space-y-3">
+            <input type="hidden" name="Form.Id" id="fId" value="0" />
+            <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Nombre completo *</label>
+                <input name="Form.NombreCompleto" id="fNombre" required class="@claseInput" placeholder="Dr. Juan Pérez" />
+            </div>
+            <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Correo *</label>
+                <input name="Form.Email" id="fEmail" type="email" required class="@claseInput" placeholder="medico@innovare.edu.bo" />
+            </div>
+            <div>
+                <label id="lblPassword" class="block text-xs font-bold text-slate-700 mb-1">Contraseña</label>
+                <div class="flex gap-2">
+                    <input name="Form.Password" id="fPassword" type="text" autocomplete="new-password" class="@claseInput" />
+                    <button type="button" onclick="generarClave()" class="px-3 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50 shrink-0">🎲 Generar</button>
+                </div>
+                <p id="ayudaPassword" class="text-[11px] text-slate-400 mt-1">Si la dejas vacía se genera una automáticamente.</p>
+            </div>
+            <div>
+                <label for="fRolSelect" class="block text-xs font-bold text-slate-700 mb-1">Rol *</label>
+                <select id="fRolSelect" onchange="cambiarRol(this.value)" class="@claseInput bg-white">
+                    <option value="" disabled selected>— Elige el rol —</option>
+                    @foreach (var r in Model.Roles)
+                    {
+                        <option value="@r.Nombre">@r.Icono @r.Nombre@(string.IsNullOrWhiteSpace(r.Descripcion) ? "" : " — " + r.Descripcion)</option>
+                    }
+                    <option value="__nuevo">➕ Otro rol nuevo…</option>
+                </select>
+                <input name="Form.Rol" id="fRol" type="text" maxlength="40" autocomplete="off"
+                       placeholder="Nombre del rol nuevo (ej. Psicólogo)" class="@claseInput mt-2 hidden" />
+                <p id="ayudaRol" class="text-[11px] text-slate-400 mt-1">
+                    Para cambiar el rol de alguien (por ejemplo, de Estudiante a Admin), elige el nuevo rol en la lista y guarda.
+                </p>
+            </div>
+            <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Equipo / Área</label>
+                <input name="Form.EquipoAsignado" id="fEquipo" class="@claseInput" placeholder="Enfermería, Equipo 2..." />
+            </div>
+            <label class="flex items-center gap-2 text-xs font-semibold text-slate-700">
+                <input type="checkbox" id="fActivo" checked onchange="document.getElementById('fActivoHidden').value = this.checked"
+                       class="rounded border-slate-300 text-[#059669] focus:ring-[#059669]" />
+                Cuenta activa (puede iniciar sesión)
+            </label>
+            <input type="hidden" name="Form.Activo" id="fActivoHidden" value="true" />
+
+            <div class="flex gap-2 pt-2">
+                <button type="button" onclick="cerrar('modalUsuario')" class="flex-1 py-2.5 rounded-full border border-slate-300 text-slate-700 text-sm font-bold hover:bg-slate-50">Cancelar</button>
+                <button type="submit" id="btnGuardar" class="flex-1 py-2.5 rounded-full bg-[#059669] hover:bg-[#047857] text-white text-sm font-bold shadow">Crear usuario</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- MODAL: EDITAR ROL -->
+<div id="modalRol" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 p-4">
+    <div class="w-full max-w-md bg-white rounded-3xl shadow-2xl p-6">
+        <div class="flex items-start justify-between mb-4">
+            <h3 id="tituloRol" class="text-lg font-extrabold text-slate-900">Editar rol</h3>
+            <button type="button" onclick="cerrar('modalRol')" class="text-slate-400 hover:text-slate-700 text-xl leading-none">&times;</button>
+        </div>
+        <form method="post" id="formRol" asp-page-handler="EditarRol" class="space-y-3">
+            <input type="hidden" name="FormRol.Id" id="rId" />
+            <div class="grid grid-cols-[1fr_80px] gap-2">
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Nombre</label>
+                    <input name="FormRol.Nombre" id="rNombre" required maxlength="40" class="@claseInput" />
+                    <p id="rAyuda" class="text-[11px] text-slate-400 mt-1 hidden">Los roles base no se pueden renombrar.</p>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Ícono</label>
+                    <input name="FormRol.Icono" id="rIcono" maxlength="8" class="@claseInput text-center" />
+                </div>
+            </div>
+            <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Descripción</label>
+                <input name="FormRol.Descripcion" id="rDescripcion" maxlength="200" class="@claseInput" />
+            </div>
+            <div class="flex gap-2 pt-2">
+                <button type="button" onclick="cerrar('modalRol')" class="flex-1 py-2.5 rounded-full border border-slate-300 text-slate-700 text-sm font-bold hover:bg-slate-50">Cancelar</button>
+                <button type="submit" id="btnGuardarRol" class="flex-1 py-2.5 rounded-full bg-[#059669] hover:bg-[#047857] text-white text-sm font-bold shadow">Guardar</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        const urlCrear = '?handler=Crear';
+        const urlEditar = '?handler=Editar';
+
+        function abrir(id) { const m = document.getElementById(id); m.classList.remove('hidden'); m.classList.add('flex'); }
+        function cerrar(id) { const m = document.getElementById(id); m.classList.add('hidden'); m.classList.remove('flex'); }
+
+        function setActivo(valor) {
+            document.getElementById('fActivo').checked = valor;
+            document.getElementById('fActivoHidden').value = valor ? 'true' : 'false';
+        }
+
+        function abrirCrear() {
+            const f = document.getElementById('formUsuario');
+            f.action = urlCrear;
+            document.getElementById('tituloModal').textContent = 'Nuevo usuario';
+            document.getElementById('btnGuardar').textContent = 'Crear usuario';
+            document.getElementById('lblPassword').textContent = 'Contraseña';
+            document.getElementById('ayudaPassword').textContent = 'Si la dejas vacía se genera una automáticamente.';
+            document.getElementById('fId').value = '0';
+            document.getElementById('fNombre').value = '';
+            document.getElementById('fEmail').value = '';
+            document.getElementById('fEquipo').value = '';
+            document.getElementById('fPassword').value = '';
+            generarClave();
+            setActivo(true);
+            ponerRol('');
+            abrir('modalUsuario');
+        }
+
+        // Lista desplegable de roles: elige uno existente o escribe uno nuevo.
+        function cambiarRol(valor) {
+            const texto = document.getElementById('fRol');
+            const ayuda = document.getElementById('ayudaRol');
+            if (valor === '__nuevo') {
+                texto.value = '';
+                texto.classList.remove('hidden');
+                texto.required = true;
+                texto.focus();
+                ayuda.textContent = 'Escribe el nombre del rol nuevo; se crea automáticamente al guardar.';
+            } else {
+                texto.value = valor;
+                texto.classList.add('hidden');
+                texto.required = false;
+                ayuda.textContent = 'Para cambiar el rol de alguien (por ejemplo, de Estudiante a Admin), elige el nuevo rol en la lista y guarda.';
+            }
+        }
+
+        function ponerRol(rol) {
+            const sel = document.getElementById('fRolSelect');
+            const existe = [...sel.options].some(o => o.value === rol && rol !== '');
+            sel.value = existe ? rol : (rol ? '__nuevo' : '');
+            sel.required = true;
+            cambiarRol(existe ? rol : (rol ? '__nuevo' : ''));
+            if (!existe && rol) document.getElementById('fRol').value = rol;
+            if (!rol) sel.selectedIndex = 0;
+        }
+
+        function abrirEditar(btn) {
+            const d = btn.dataset;
+            const f = document.getElementById('formUsuario');
+            f.action = urlEditar;
+            document.getElementById('tituloModal').textContent = 'Editar usuario';
+            document.getElementById('btnGuardar').textContent = 'Guardar cambios';
+            document.getElementById('lblPassword').textContent = 'Nueva contraseña (opcional)';
+            document.getElementById('ayudaPassword').textContent = 'Déjala vacía para mantener la contraseña actual.';
+            document.getElementById('fId').value = d.id;
+            document.getElementById('fNombre').value = d.nombre;
+            document.getElementById('fEmail').value = d.email;
+            ponerRol(d.rol);
+            document.getElementById('fEquipo').value = d.equipo;
+            document.getElementById('fPassword').value = '';
+            setActivo(d.activo === '1');
+            abrir('modalUsuario');
+        }
+
+        function abrirCrearRol() {
+            document.getElementById('formRol').action = '?handler=CrearRol';
+            document.getElementById('tituloRol').textContent = 'Nuevo rol';
+            document.getElementById('btnGuardarRol').textContent = 'Crear rol';
+            document.getElementById('rId').value = '0';
+            const nombre = document.getElementById('rNombre');
+            nombre.value = '';
+            nombre.readOnly = false;
+            nombre.classList.remove('bg-slate-100');
+            nombre.placeholder = 'Médico';
+            document.getElementById('rAyuda').classList.add('hidden');
+            document.getElementById('rIcono').value = '🩺';
+            document.getElementById('rDescripcion').value = '';
+            abrir('modalRol');
+            nombre.focus();
+        }
+
+        function abrirEditarRol(btn) {
+            document.getElementById('formRol').action = '?handler=EditarRol';
+            document.getElementById('tituloRol').textContent = 'Editar rol';
+            document.getElementById('btnGuardarRol').textContent = 'Guardar';
+            const d = btn.dataset;
+            document.getElementById('rId').value = d.id;
+            const nombre = document.getElementById('rNombre');
+            nombre.value = d.nombre;
+            nombre.readOnly = d.base === '1';
+            nombre.classList.toggle('bg-slate-100', d.base === '1');
+            document.getElementById('rAyuda').classList.toggle('hidden', d.base !== '1');
+            document.getElementById('rIcono').value = d.icono || '';
+            document.getElementById('rDescripcion').value = d.descripcion || '';
+            abrir('modalRol');
+        }
+
+        function generarClave() {
+            const letras = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ';
+            const numeros = '23456789';
+            const al = (s) => s[crypto.getRandomValues(new Uint32Array(1))[0] % s.length];
+            let clave = '';
+            for (let i = 0; i < 7; i++) clave += al(letras);
+            for (let i = 0; i < 2; i++) clave += al(numeros);
+            document.getElementById('fPassword').value = clave + '*';
+        }
+
+        function copiarCredenciales() {
+            const txt = document.getElementById('txtCredenciales');
+            if (!txt) return;
+            navigator.clipboard.writeText(txt.value).then(() => {
+                const b = document.getElementById('btnCopiarCred');
+                b.textContent = '✅ Copiado';
+                setTimeout(() => b.textContent = '📋 Copiar datos', 2000);
+            });
+        }
+    </script>
+}

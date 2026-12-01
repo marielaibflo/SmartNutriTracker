@@ -1,0 +1,606 @@
+@page "/Modules/03_Alimentos/Menus/Crear"
+@model SmartNutriTracker.Web.Modules.Alimentos.Menus.CrearModel
+@using SmartNutriTracker.Web.Modules.Alimentos.Models
+@{
+    Layout = "/Pages/Shared/_Layout.cshtml";
+    var titulo = Model.Modo switch { "editar" => "Editar Menú Diario", "clonar" => "Clonar Menú Diario", _ => "Crear Nuevo Menú Diario" };
+    ViewData["Title"] = titulo;
+}
+
+<partial name="/Modules/03_Alimentos/Shared/_NavModulo.cshtml" />
+
+<p class="text-xs text-slate-500 mb-3">
+    <a href="/Dashboard" class="hover:underline">Dashboard</a> / <a href="/Modules/03_Alimentos/Menus" class="hover:underline">Menús Diarios</a> / @titulo
+    @if (Model.Modo == "clonar") { <span class="ml-2 px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 font-bold">Copia de “@Model.NombreOriginal”</span> }
+</p>
+
+<!-- Stepper -->
+<div id="stepper" class="rounded-xl bg-[#f3f4f6] px-4 py-4 flex items-center justify-between gap-2 overflow-x-auto"></div>
+
+<div id="pasoContenido" class="mt-8 min-h-[420px]"></div>
+
+<!-- Botonera -->
+<div class="mt-8 border-t border-slate-200 pt-5 flex flex-wrap items-center justify-between gap-3">
+    <div>
+        <button type="button" id="btnAnterior" class="hidden px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">← Anterior</button>
+        <button type="button" id="btnCancelar" class="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">Cancelar</button>
+    </div>
+    <div class="flex flex-wrap gap-2">
+        <button type="button" id="btnGuardarClonar" class="hidden px-4 py-2.5 rounded-xl text-sm font-semibold text-[#3b82f6] hover:bg-blue-50">⧉ Guardar y clonar</button>
+        <button type="button" id="btnSiguiente" class="px-6 py-2.5 rounded-xl text-sm font-bold bg-[#3b82f6] hover:bg-blue-600 text-white shadow-sm">Siguiente →</button>
+        <button type="button" id="btnGuardar" class="hidden px-6 py-2.5 rounded-xl text-sm font-bold bg-[#22c55e] hover:bg-green-600 text-white shadow-sm">💾 Guardar</button>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="/Modules/03_Alimentos/Shared/_ComunUi.cshtml" />
+    <script>
+    (function () {
+        // ======================= DATOS INICIALES (desde el servidor) =======================
+        const ALIMENTOS = @Json.Serialize(Model.Alimentos);
+        const ESTUDIANTES = @Json.Serialize(Model.Estudiantes);
+        const CATEGORIAS = @Json.Serialize(Model.Categorias);
+        const MODO = @Json.Serialize(Model.Modo);
+        const inicial = @Json.Serialize(Model.MenuInicial);
+        const TIPOS = [
+            { valor: 'Desayuno', icono: '🌅' }, { valor: 'Almuerzo', icono: '🍽️' },
+            { valor: 'Merienda', icono: '🍎' }, { valor: 'Cena', icono: '🌙' }
+        ];
+        const PASOS = ['Datos Generales', 'Agregar Alimentos', 'Cantidades', 'Resumen Final'];
+        const porId = Object.fromEntries(ALIMENTOS.map(a => [a.id, a]));
+        const E = NT.escapar, N = NT.num;
+
+        const estado = {
+            paso: 1,
+            id: inicial.id,
+            nombre: inicial.nombre || '',
+            fecha: inicial.fecha,
+            tipoComida: inicial.tipoComida || 'Desayuno',
+            perfilEstudianteId: inicial.perfilEstudianteId,
+            observaciones: inicial.observaciones || '',
+            items: (inicial.items || []).filter(i => porId[i.alimentoId]).map(i => ({ ...i })),
+            filtroTexto: '', filtroCategoria: '', resumen: null, errores: {}
+        };
+        let sucio = MODO === 'clonar';
+        let guardando = false;
+
+        // ======================= STEPPER =======================
+        function renderStepper() {
+            const cont = document.getElementById('stepper');
+            cont.innerHTML = PASOS.map((nombre, i) => {
+                const n = i + 1;
+                const hecho = n < estado.paso, actual = n === estado.paso;
+                const circulo = hecho
+                    ? `<span class="w-9 h-9 rounded-full bg-[#22c55e] text-white flex items-center justify-center font-bold">✓</span>`
+                    : actual
+                        ? `<span class="w-9 h-9 rounded-full bg-[#3b82f6] text-white flex items-center justify-center font-bold">${n}</span>`
+                        : `<span class="w-9 h-9 rounded-full bg-white border-2 border-slate-300 text-slate-400 flex items-center justify-center font-bold">${n}</span>`;
+                const texto = `<span class="text-xs font-bold whitespace-nowrap ${hecho ? 'text-[#22c55e]' : actual ? 'text-[#1a2a4a]' : 'text-slate-400'}">${nombre}</span>`;
+                const linea = n < 4 ? `<span class="hidden md:block flex-1 h-0.5 min-w-[30px] mx-2 ${n < estado.paso ? 'bg-[#22c55e]' : 'bg-slate-300'}"></span>` : '';
+                return `<button type="button" data-ir="${n}" class="flex items-center gap-2 shrink-0 ${hecho ? 'cursor-pointer' : 'cursor-default'}">${circulo}${texto}</button>${linea}`;
+            }).join('');
+            cont.querySelectorAll('[data-ir]').forEach(b => b.addEventListener('click', () => {
+                const n = Number(b.dataset.ir);
+                if (n < estado.paso) irA(n);
+            }));
+        }
+
+        // ======================= ESTUDIANTE Y SU DIAGNÓSTICO =======================
+        const PORCENTAJE_COMIDA = { Desayuno: 0.25, Almuerzo: 0.35, Merienda: 0.15, Cena: 0.25 };
+        function estudianteActual() { return ESTUDIANTES.find(s => s.id === estado.perfilEstudianteId) || null; }
+
+        // Tarjeta con el diagnóstico confirmado del estudiante (adapta los rangos del menú)
+        function tarjetaEstudiante() {
+            const s = estudianteActual();
+            if (!s) return '<p class="text-[11px] text-slate-400">Sin estudiante: el semáforo usa rangos generales para un escolar.</p>';
+            if (!s.estadoNutricional) return `
+                <div class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                    ${E(s.nombre)} aún no tiene un diagnóstico confirmado: se usarán rangos generales.
+                    <a href="/Modules/03_Alimentos/Estudiantes/Evaluar?perfilId=${s.id}" class="font-bold underline">Evaluar ahora →</a>
+                </div>`;
+            const kcalComida = Math.round(s.caloriasObjetivo * (PORCENTAJE_COMIDA[estado.tipoComida] || 0.25));
+            return `
+                <div class="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-[#1a2a4a] space-y-0.5">
+                    <p><strong>Diagnóstico:</strong> ${E(s.estadoNutricional)} · <strong>Objetivo:</strong> ${E(s.objetivoNutricional)}</p>
+                    <p><strong>Requerimiento:</strong> ${N(s.caloriasObjetivo, 0)} kcal/día → <strong>${kcalComida} kcal</strong> para este ${E(estado.tipoComida.toLowerCase())}</p>
+                    ${s.alergiasRestricciones ? `<p class="text-red-700 font-semibold">⚠️ Alergias / restricciones: ${E(s.alergiasRestricciones)}</p>` : ''}
+                </div>`;
+        }
+
+        // Aviso de alergias en los pasos 2 y 3
+        function avisoAlergias() {
+            const s = estudianteActual();
+            return s && s.alergiasRestricciones
+                ? `<div class="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm font-semibold text-red-700">⚠️ ${E(s.nombre)} — alergias / restricciones: ${E(s.alergiasRestricciones)}</div>`
+                : '';
+        }
+
+        // ======================= PASO 1: DATOS GENERALES =======================
+        function renderPaso1() {
+            const err = estado.errores;
+            const opcionesEst = ESTUDIANTES.map(s => `<option value="${s.id}" ${estado.perfilEstudianteId === s.id ? 'selected' : ''}>${E(s.nombre)} — ${E(s.curso)}${s.estadoNutricional ? ' · ' + E(s.estadoNutricional) : ' · sin diagnóstico'}</option>`).join('');
+            return `
+            <h2 class="text-2xl font-extrabold text-[#1a2a4a]">${MODO === 'editar' ? 'Editar Menú Diario' : MODO === 'clonar' ? 'Clonar Menú Diario' : 'Crear Nuevo Menú Diario'}</h2>
+            <p class="text-sm text-slate-500 mt-1">Completa la información básica del menú</p>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-x-10 gap-y-6 mt-8">
+                <div>
+                    <label class="text-sm font-bold text-slate-700" for="mNombre">Nombre del menú *</label>
+                    <input id="mNombre" maxlength="100" value="${E(estado.nombre)}" placeholder="Ej. Desayuno Energético" class="nt-input mt-1 ${err.nombre ? 'invalido' : ''}" />
+                    <p class="nt-error">${E(err.nombre || '')}</p>
+                </div>
+                <div>
+                    <label class="text-sm font-bold text-slate-700" for="mFecha">Fecha *</label>
+                    <input id="mFecha" type="date" value="${E(estado.fecha || '')}" class="nt-input mt-1 ${err.fecha ? 'invalido' : ''}" />
+                    <p class="nt-error">${E(err.fecha || '')}</p>
+                </div>
+                <div class="md:col-span-2">
+                    <p class="text-sm font-bold text-slate-700">Tipo de comida *</p>
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mt-2">
+                        ${TIPOS.map(t => `
+                            <label class="flex items-center justify-center gap-2 rounded-xl border-2 px-4 py-4 cursor-pointer text-sm font-semibold transition
+                                ${estado.tipoComida === t.valor ? 'border-[#3b82f6] bg-blue-50 text-[#1a2a4a]' : 'border-transparent bg-white text-slate-600 hover:bg-slate-50'}">
+                                <input type="radio" name="mTipo" value="${t.valor}" class="accent-[#3b82f6]" ${estado.tipoComida === t.valor ? 'checked' : ''} />
+                                <span>${t.icono} ${t.valor}</span>
+                            </label>`).join('')}
+                    </div>
+                    <p class="nt-error">${E(err.tipoComida || '')}</p>
+                </div>
+                <div>
+                    <label class="text-sm font-bold text-slate-700" for="mEstudiante">Estudiante</label>
+                    <select id="mEstudiante" class="nt-input mt-1 ${err.perfilEstudianteId ? 'invalido' : ''}">
+                        <option value="">Selecciona un estudiante (opcional — menú general)</option>
+                        ${opcionesEst}
+                    </select>
+                    <p class="nt-error">${E(err.perfilEstudianteId || '')}</p>
+                    ${ESTUDIANTES.length === 0 ? '<p class="text-[11px] text-slate-400 mt-1">Aún no hay estudiantes registrados (los registra el Equipo 2).</p>' : ''}
+                    <div id="infoEstudiante" class="mt-2">${tarjetaEstudiante()}</div>
+                </div>
+                <div>
+                    <label class="text-sm font-bold text-slate-700" for="mObs">Observaciones</label>
+                    <textarea id="mObs" maxlength="300" rows="2" placeholder="Ej. Ideal antes de educación física" class="nt-input mt-1 resize-none">${E(estado.observaciones)}</textarea>
+                    <p class="nt-error">${E(err.observaciones || '')}</p>
+                </div>
+            </div>`;
+        }
+
+        function enlazarPaso1() {
+            const marcar = () => { sucio = true; };
+            // Al corregir un campo se quita su mensaje de error
+            const limpiar = (input, campo) => {
+                if (!estado.errores[campo]) return;
+                delete estado.errores[campo];
+                input.classList.remove('invalido');
+                const p = input.parentElement.querySelector('.nt-error'); if (p) p.textContent = '';
+            };
+            document.getElementById('mNombre').addEventListener('input', e => {
+                estado.nombre = e.target.value; marcar();
+                if (estado.nombre.trim().length >= 3) limpiar(e.target, 'nombre');
+            });
+            document.getElementById('mFecha').addEventListener('change', e => { estado.fecha = e.target.value; marcar(); if (e.target.value) limpiar(e.target, 'fecha'); });
+            document.getElementById('mEstudiante').addEventListener('change', e => {
+                estado.perfilEstudianteId = e.target.value ? Number(e.target.value) : null; estado.resumen = null; marcar();
+                document.getElementById('infoEstudiante').innerHTML = tarjetaEstudiante();
+            });
+            document.getElementById('mObs').addEventListener('input', e => { estado.observaciones = e.target.value; marcar(); });
+            document.querySelectorAll('input[name=mTipo]').forEach(r => r.addEventListener('change', e => {
+                estado.tipoComida = e.target.value; estado.resumen = null; marcar(); render();
+            }));
+            if (!estado.nombre) document.getElementById('mNombre').focus();
+        }
+
+        function validarPaso1() {
+            const e = {};
+            if (estado.nombre.trim().length < 3) e.nombre = 'El nombre del menú es obligatorio (mínimo 3 caracteres).';
+            if (!estado.fecha) e.fecha = 'La fecha es obligatoria.';
+            if (!estado.tipoComida) e.tipoComida = 'Selecciona el tipo de comida.';
+            return e;
+        }
+
+        // ======================= PASO 2: AGREGAR ALIMENTOS =======================
+        const fondoCat = {
+            'Carnes': 'bg-red-100', 'Cereales': 'bg-yellow-100', 'Frutas': 'bg-green-100', 'Lácteos': 'bg-blue-100',
+            'Verduras': 'bg-emerald-100', 'Legumbres': 'bg-orange-100', 'Grasas saludables': 'bg-lime-100', 'Bebidas': 'bg-cyan-100'
+        };
+        const seleccionado = id => estado.items.some(i => i.alimentoId === id);
+
+        function renderPaso2() {
+            const cats = CATEGORIAS.filter(c => ALIMENTOS.some(a => a.categoria === c));
+            return `
+            ${avisoAlergias()}
+            <h2 class="text-2xl font-extrabold text-[#1a2a4a]">Selecciona los alimentos</h2>
+            <div class="grid grid-cols-1 lg:grid-cols-4 gap-6 mt-5">
+                <div class="lg:col-span-3">
+                    <div class="relative">
+                        <span class="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400">🔍</span>
+                        <input id="buscarAlimento" type="search" value="${E(estado.filtroTexto)}" placeholder="Buscar alimentos..." autocomplete="off"
+                               class="w-full rounded-xl bg-[#f3f4f6] border border-transparent focus:border-[#3b82f6] focus:bg-white pl-11 pr-4 py-3 text-sm outline-none" />
+                    </div>
+                    <div class="flex flex-wrap gap-2 mt-4" id="chipsCat">
+                        ${['', ...cats, '★'].map(c => `
+                            <button type="button" data-cat="${E(c)}" class="px-4 py-1.5 rounded-full text-sm font-semibold transition
+                                ${estado.filtroCategoria === c ? 'bg-[#3b82f6] text-white' : 'text-slate-600 hover:bg-slate-100'}">${c === '' ? 'Todos' : c === '★' ? '★ Favoritos' : E(c)}</button>`).join('')}
+                    </div>
+                    <div id="gridAlimentos" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 mt-5"></div>
+                </div>
+                <aside class="rounded-xl bg-[#f3f4f6] p-4 h-fit lg:sticky lg:top-4">
+                    <p class="font-bold text-[#1a2a4a]">Alimentos Seleccionados</p>
+                    <p class="text-xs text-slate-500" id="totalSel"></p>
+                    <div id="listaSel" class="mt-3 space-y-2"></div>
+                    <p class="nt-error mt-2" id="errorItems">${E(estado.errores.items || '')}</p>
+                </aside>
+            </div>`;
+        }
+
+        function pintarGrid() {
+            const texto = estado.filtroTexto.trim().toLowerCase();
+            const lista = ALIMENTOS.filter(a =>
+                (!texto || a.nombre.toLowerCase().includes(texto) || a.categoria.toLowerCase().includes(texto)) &&
+                (estado.filtroCategoria === '' || (estado.filtroCategoria === '★' ? a.esFavorito : a.categoria === estado.filtroCategoria)));
+            const grid = document.getElementById('gridAlimentos');
+            if (lista.length === 0) {
+                grid.innerHTML = `<div class="sm:col-span-2 xl:col-span-3 rounded-xl border-2 border-dashed border-slate-200 p-10 text-center text-sm text-slate-500">
+                    No hay alimentos con ese filtro. <a href="/Modules/03_Alimentos" class="font-bold text-[#3b82f6] hover:underline">Ir al catálogo</a></div>`;
+                return;
+            }
+            grid.innerHTML = lista.map(a => {
+                const sel = seleccionado(a.id);
+                const dato = a.proteinas >= a.carbohidratos ? `${N(a.proteinas)}g proteína` : `${N(a.carbohidratos)}g carbs`;
+                return `
+                <div class="rounded-xl border border-slate-100 bg-white p-4 shadow-sm flex flex-col">
+                    <div class="flex items-center gap-3">
+                        <span class="w-11 h-11 rounded-full ${fondoCat[a.categoria] || 'bg-slate-100'} flex items-center justify-center text-xl shrink-0">${E(a.icono)}</span>
+                        <div class="min-w-0">
+                            <p class="font-bold text-slate-800 truncate">${E(a.nombre)}</p>
+                            <p class="text-xs text-slate-500">${N(a.calorias)} kcal · ${dato}</p>
+                        </div>
+                    </div>
+                    ${sel
+                        ? `<button type="button" data-quitar="${a.id}" class="group mt-4 w-full py-2.5 rounded-lg text-sm font-semibold text-[#22c55e] hover:bg-red-50 hover:text-red-600">
+                               <span class="group-hover:hidden">✓ Agregado</span><span class="hidden group-hover:inline">✕ Quitar</span></button>`
+                        : `<button type="button" data-agregar="${a.id}" class="mt-4 w-full py-2.5 rounded-lg text-sm font-bold bg-[#22c55e] hover:bg-green-600 text-white">＋ Agregar</button>`}
+                </div>`;
+            }).join('');
+            grid.querySelectorAll('[data-agregar]').forEach(b => b.addEventListener('click', () => agregar(Number(b.dataset.agregar))));
+            grid.querySelectorAll('[data-quitar]').forEach(b => b.addEventListener('click', () => quitar(Number(b.dataset.quitar))));
+        }
+
+        function pintarSeleccion() {
+            document.getElementById('totalSel').textContent = `Total: ${estado.items.length} item${estado.items.length === 1 ? '' : 's'}`;
+            const cont = document.getElementById('listaSel');
+            cont.innerHTML = estado.items.length === 0
+                ? '<p class="text-xs text-slate-400 py-6 text-center">Aún no agregaste alimentos.</p>'
+                : estado.items.map(i => {
+                    const a = porId[i.alimentoId];
+                    return `<div class="flex items-center justify-between gap-2 rounded-lg bg-white px-3 py-2">
+                        <div class="min-w-0"><p class="text-sm font-semibold text-slate-700 truncate">${E(a.icono)} ${E(a.nombre)}</p>
+                        <p class="text-[11px] font-semibold text-[#22c55e]">✓ Añadido</p></div>
+                        <button type="button" data-quitar-sel="${a.id}" class="w-7 h-7 rounded-full text-slate-400 hover:bg-red-50 hover:text-red-600" title="Quitar">✕</button></div>`;
+                }).join('');
+            cont.querySelectorAll('[data-quitar-sel]').forEach(b => b.addEventListener('click', () => quitar(Number(b.dataset.quitarSel))));
+        }
+
+        function agregar(id) {
+            const a = porId[id];
+            if (!a || seleccionado(id)) return;
+            estado.items.push({ alimentoId: id, cantidad: a.porcionSugerida, unidad: a.unidadPorcion });
+            estado.errores.items = ''; sucio = true; estado.resumen = null;
+            const e = document.getElementById('errorItems'); if (e) e.textContent = '';
+            pintarGrid(); pintarSeleccion();
+        }
+
+        function quitar(id) {
+            estado.items = estado.items.filter(i => i.alimentoId !== id);
+            sucio = true; estado.resumen = null;
+            if (estado.paso === 2) { pintarGrid(); pintarSeleccion(); }
+            else render();
+        }
+
+        function enlazarPaso2() {
+            const buscar = document.getElementById('buscarAlimento');
+            buscar.addEventListener('input', e => { estado.filtroTexto = e.target.value; pintarGrid(); });
+            document.querySelectorAll('#chipsCat [data-cat]').forEach(b => b.addEventListener('click', () => {
+                estado.filtroCategoria = b.dataset.cat;
+                document.querySelectorAll('#chipsCat [data-cat]').forEach(x => {
+                    const on = x.dataset.cat === estado.filtroCategoria;
+                    x.className = 'px-4 py-1.5 rounded-full text-sm font-semibold ' + (on ? 'bg-[#3b82f6] text-white' : 'text-slate-600 hover:bg-slate-100');
+                });
+                pintarGrid();
+            }));
+            pintarGrid(); pintarSeleccion();
+            buscar.focus();
+        }
+
+        // ======================= PASO 3: CANTIDADES =======================
+        function unidadesDe(a) {
+            const u = ['g'];
+            if (a.unidadPorcion === 'ml') u.push('ml');
+            if (a.pesoUnidadGramos) u.push('unid');
+            return u;
+        }
+
+        function renderPaso3() {
+            return `
+            <div class="grid grid-cols-1 lg:grid-cols-5 gap-8">
+                <div class="lg:col-span-3">
+                    ${avisoAlergias()}
+                    <h2 class="text-2xl font-extrabold text-[#1a2a4a]">Especifica las cantidades</h2>
+                    <p class="text-sm text-slate-500 mt-1">Ajusta el gramaje de cada alimento</p>
+                    <div class="space-y-3 mt-6">
+                        ${estado.items.map((i, idx) => {
+                            const a = porId[i.alimentoId];
+                            return `
+                            <div class="rounded-xl bg-[#f3f4f6] px-4 py-3 flex flex-wrap items-center gap-3">
+                                <p class="flex-1 min-w-[150px] font-bold text-slate-800">${E(a.icono)} ${E(a.nombre)}
+                                   <span class="block text-[11px] font-normal text-slate-400">Porción sugerida: ${N(a.porcionSugerida)} ${E(a.unidadPorcion)}</span></p>
+                                <span class="text-xs text-slate-500">Cantidad</span>
+                                <input type="number" min="0.1" step="${i.unidad === 'unid' ? '0.5' : '1'}" value="${i.cantidad}" data-cant="${idx}"
+                                       class="w-20 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-center text-sm font-semibold outline-none focus:border-[#3b82f6]" />
+                                <select data-unid="${idx}" class="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs outline-none focus:border-[#3b82f6]">
+                                    ${unidadesDe(a).map(u => `<option value="${u}" ${u === i.unidad ? 'selected' : ''}>${u}</option>`).join('')}
+                                </select>
+                                <span data-estado="${a.id}" class="min-w-[110px] text-center px-3 py-1 rounded-full text-xs font-semibold bg-white text-slate-400">…</span>
+                                <button type="button" data-quitar-cant="${a.id}" class="w-7 h-7 rounded-full text-slate-400 hover:bg-red-50 hover:text-red-600" title="Quitar">✕</button>
+                            </div>`;
+                        }).join('')}
+                    </div>
+                    <p class="nt-error mt-2" id="errorCant">${E(estado.errores.items || '')}</p>
+                    <p class="text-sm font-bold text-slate-700 mt-8">Progreso: 75% completado</p>
+                    <div class="nt-bar !h-3 mt-2"><span class="bg-[#3b82f6]" style="width:75%"></span></div>
+                </div>
+                <div class="lg:col-span-2" id="panelPreliminar"></div>
+            </div>`;
+        }
+
+        function enlazarPaso3() {
+            document.querySelectorAll('[data-cant]').forEach(inp => inp.addEventListener('input', e => {
+                const v = parseFloat(e.target.value);
+                estado.items[Number(e.target.dataset.cant)].cantidad = isNaN(v) ? 0 : v;
+                e.target.classList.toggle('!border-red-500', !(v > 0));
+                sucio = true; calcularDiferido();
+            }));
+            document.querySelectorAll('[data-unid]').forEach(sel => sel.addEventListener('change', e => {
+                const item = estado.items[Number(e.target.dataset.unid)];
+                const a = porId[item.alimentoId];
+                // Al cambiar de unidad se propone una cantidad equivalente
+                if (e.target.value === 'unid') item.cantidad = 1;
+                else if (item.unidad === 'unid') item.cantidad = Math.round(item.cantidad * (a.pesoUnidadGramos || 100));
+                item.unidad = e.target.value;
+                sucio = true; render();
+            }));
+            document.querySelectorAll('[data-quitar-cant]').forEach(b => b.addEventListener('click', () => quitar(Number(b.dataset.quitarCant))));
+            pintarPreliminar();
+            calcular();
+        }
+
+        function colorEstado(n, base) { return n.estado === 'Optimo' ? base : (n.etiqueta === 'Aceptable' ? '#f59e0b' : '#ef4444'); }
+
+        function pintarPreliminar() {
+            const cont = document.getElementById('panelPreliminar');
+            if (!cont) return;
+            const r = estado.resumen;
+            if (!r) { cont.innerHTML = `<div class="rounded-xl border border-slate-200 p-6 text-sm text-slate-400">Calculando resumen…</div>`; return; }
+            const filas = [[r.calorias, '#22c55e', 'kcal'], [r.proteinas, '#22c55e', 'g'], [r.carbohidratos, '#3b82f6', 'g'], [r.grasas, '#f59e0b', 'g']];
+            const sem = { Verde: ['bg-green-50 text-green-800', 'Menú balanceado', 'Cumple con los rangos recomendados'],
+                          Amarillo: ['bg-amber-50 text-amber-800', 'Menú aceptable, revisar', r.semaforoDescripcion],
+                          Rojo: ['bg-red-50 text-red-800', 'Menú fuera de rango', r.semaforoDescripcion] }[r.semaforo];
+            cont.innerHTML = `
+                <h3 class="text-lg font-extrabold text-[#1a2a4a]">Resumen preliminar</h3>
+                <p class="text-[11px] font-semibold ${r.rangosPersonalizados ? 'text-[#3b82f6]' : 'text-slate-400'}">${r.rangosPersonalizados ? '🎯 ' : ''}${E(r.rangosOrigen)}</p>
+                <div class="space-y-4 mt-4">
+                    ${filas.map(([n, c, u]) => `
+                        <div>
+                            <div class="flex justify-between text-sm"><span class="text-slate-600">${n.nombre}</span>
+                            <span class="font-bold text-slate-800">${N(n.valor)} ${u}</span></div>
+                            <div class="nt-bar !h-2.5 mt-1.5"><span style="width:${Math.min(100, n.porcentaje)}%;background:${colorEstado(n, c)}"></span></div>
+                            <p class="text-[10px] text-slate-400 mt-0.5">Recomendado: ${N(n.minimo)}–${N(n.maximo)} ${u} · ${n.etiqueta}</p>
+                        </div>`).join('')}
+                </div>
+                <div class="mt-5 rounded-xl px-4 py-3 ${sem[0]}">
+                    <p class="text-sm font-bold flex items-center gap-2"><span class="w-3 h-3 rounded-full" style="background:${NT.semaforoColor[r.semaforo]}"></span>${sem[1]}</p>
+                    <p class="text-xs mt-0.5">${E(sem[2])}</p>
+                </div>`;
+            // Estado de cada porción
+            (r.items || []).forEach(it => {
+                const b = document.querySelector(`[data-estado="${it.alimentoId}"]`);
+                if (!b) return;
+                const ok = it.estadoPorcion === 'Adecuado';
+                b.className = `min-w-[110px] text-center px-3 py-1 rounded-full text-xs font-semibold ${ok ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'}`;
+                b.textContent = `${ok ? '🟢' : '🟠'} ${it.estadoPorcion}`;
+                b.title = `${N(it.gramos)} g · ${N(it.calorias)} kcal`;
+            });
+        }
+
+        // Cálculo en el servidor (una sola fuente de verdad: NutricionCalculadora)
+        let timerCalc, ultimaPeticion = 0;
+        function calcularDiferido() { clearTimeout(timerCalc); timerCalc = setTimeout(calcular, 300); }
+        async function calcular() {
+            const items = estado.items.filter(i => i.cantidad > 0);
+            if (items.length === 0) { estado.resumen = null; pintarPreliminar(); if (estado.paso === 4) render(); return; }
+            const n = ++ultimaPeticion;
+            const r = await NT.api('/api/menus/calcular', 'POST', { tipoComida: estado.tipoComida, perfilEstudianteId: estado.perfilEstudianteId, items });
+            if (n !== ultimaPeticion) return; // respuesta vieja
+            if (!r.ok) { NT.toast('No se pudo calcular el resumen', r.data?.mensaje || '', 'error'); return; }
+            estado.resumen = r.data;
+            if (estado.paso === 3) pintarPreliminar();
+            if (estado.paso === 4) pintarPaso4();
+        }
+
+        function validarPaso3() {
+            const e = {};
+            if (estado.items.length === 0) e.items = 'Agrega al menos un alimento al menú.';
+            const malo = estado.items.find(i => !(i.cantidad > 0));
+            if (malo) e.items = `La cantidad de ${porId[malo.alimentoId].nombre} debe ser mayor que 0.`;
+            return e;
+        }
+
+        // ======================= PASO 4: RESUMEN FINAL =======================
+        function renderPaso4() {
+            return `<div id="paso4" class="text-sm text-slate-400">Calculando resumen…</div>`;
+        }
+
+        function pintarPaso4() {
+            const cont = document.getElementById('paso4');
+            const r = estado.resumen;
+            if (!cont || !r) return;
+            const est = estudianteActual();
+            const tipo = TIPOS.find(t => t.valor === estado.tipoComida);
+            const fecha = estado.fecha ? estado.fecha.split('-').reverse().join('/') : '';
+            const semCaja = { Verde: 'bg-green-50 border-green-200', Amarillo: 'bg-amber-50 border-amber-200', Rojo: 'bg-red-50 border-red-200' }[r.semaforo];
+            const semTitulo = { Verde: 'Menú Saludable', Amarillo: 'Menú Aceptable', Rojo: 'Fuera de rango' }[r.semaforo];
+            const color = NT.semaforoColor[r.semaforo];
+            const fondo = { Verde: '#dcfce7', Amarillo: '#fef3c7', Rojo: '#fee2e2' }[r.semaforo];
+            const nutr = [[r.calorias, '#22c55e'], [r.proteinas, '#22c55e'], [r.carbohidratos, '#3b82f6'], [r.grasas, '#f59e0b']];
+            const recClase = { alerta: 'bg-amber-50 border-amber-200 text-amber-800', exito: 'bg-green-50 border-green-200 text-green-800', info: 'bg-slate-50 border-slate-200 text-slate-700' };
+            const unidadTxt = i => i.unidad === 'unid' ? `${N(i.cantidad)} ${i.cantidad === 1 ? 'unidad' : 'unidades'}` : `${N(i.cantidad)} ${i.unidad}`;
+
+            cont.className = '';
+            cont.innerHTML = `
+            <h2 class="text-3xl font-extrabold text-[#1a2a4a]">¡Menú Listo! 🎉</h2>
+            <p class="text-sm text-slate-500 mt-1">Revisa el resumen y guarda tu menú</p>
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mt-6">
+                <div class="lg:col-span-2 space-y-5">
+                    <div class="rounded-xl bg-[#1a2a4a] text-white px-6 py-4">
+                        <p class="text-lg font-extrabold">Menú: ${E(estado.nombre)}</p>
+                        <p class="text-xs text-slate-300 mt-1 flex flex-wrap gap-x-4">
+                            <span>📅 ${fecha}</span><span>${tipo ? tipo.icono : ''} ${E(estado.tipoComida)}</span>
+                            <span>👤 ${est ? E(est.nombre) : 'Menú general'}</span></p>
+                    </div>
+                    <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+                        <table class="w-full text-sm">
+                            <thead><tr class="bg-[#f3f4f6] text-[11px] uppercase tracking-wider text-slate-500">
+                                <th class="text-left font-bold px-5 py-3">Alimento</th><th class="text-left font-bold px-3 py-3">Cantidad</th>
+                                <th class="text-right font-bold px-5 py-3">Kcal</th></tr></thead>
+                            <tbody class="divide-y divide-slate-100">
+                                ${r.items.map(i => `<tr><td class="px-5 py-3">${E(i.icono)} <span class="font-semibold text-slate-700">${E(i.nombre)}</span></td>
+                                    <td class="px-3 py-3 text-slate-600">${unidadTxt(i)}${i.unidad === 'unid' ? ` <span class="text-[11px] text-slate-400">(≈${N(i.gramos, 0)} g)</span>` : ''}</td>
+                                    <td class="px-5 py-3 text-right font-semibold text-slate-700">${Math.round(i.calorias)} kcal</td></tr>`).join('')}
+                            </tbody>
+                            <tfoot><tr class="border-t-2 border-slate-200"><td class="px-5 py-3 font-extrabold text-[#1a2a4a]" colspan="2">Total</td>
+                                <td class="px-5 py-3 text-right font-extrabold text-[#22c55e]">${N(r.calorias.valor, 0)} kcal</td></tr></tfoot>
+                        </table>
+                    </div>
+                    <div class="rounded-xl border p-5 flex items-center gap-4 ${semCaja}">
+                        <span class="w-12 h-12 rounded-full shrink-0" style="background:${color}"></span>
+                        <div><p class="font-extrabold text-[#1a2a4a]">${E(r.semaforoTitulo)}</p><p class="text-sm text-slate-600">${E(r.semaforoDescripcion)}</p></div>
+                    </div>
+                </div>
+                <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+                    <h3 class="text-lg font-extrabold text-[#1a2a4a]">Resumen Nutricional</h3>
+                    <p class="text-[11px] font-semibold ${r.rangosPersonalizados ? 'text-[#3b82f6]' : 'text-[#22c55e]'}">● ${E(r.rangosOrigen)}</p>
+                    <div class="flex flex-col items-center my-5">
+                        <div class="w-28 h-28 rounded-full flex items-center justify-center border-4" style="border-color:${color};background:${fondo}">
+                            <div class="w-8 h-8 rounded-full shadow" style="background:radial-gradient(circle at 35% 35%, #ffffffaa, ${color} 60%)"></div></div>
+                        <p class="mt-3 font-extrabold" style="color:${color}">${semTitulo}</p>
+                    </div>
+                    <div class="space-y-4 border-t border-slate-100 pt-5">
+                        ${nutr.map(([n, c]) => { const col = colorEstado(n, c); return `
+                            <div><div class="flex justify-between text-sm"><span class="font-bold text-slate-700">${n.nombre}</span>
+                                <span class="text-xs font-bold" style="color:${col}">${n.porcentaje}%</span></div>
+                            <p class="text-[11px] text-slate-500">${N(n.valor)} ${n.unidad} · rango ${N(n.minimo)}–${N(n.maximo)} ${n.unidad} · <strong style="color:${col}">${n.etiqueta}</strong></p>
+                            <div class="nt-bar !h-2 mt-1.5"><span style="width:${Math.min(100, n.porcentaje)}%;background:${col}"></span></div></div>`; }).join('')}
+                    </div>
+                    ${r.recomendaciones.length ? `<div class="border-t border-slate-100 mt-5 pt-5"><p class="font-bold text-[#1a2a4a] text-sm mb-3">Recomendaciones</p>
+                        <div class="space-y-2">${r.recomendaciones.map(x => `<p class="rounded-lg border px-3 py-2 text-xs ${recClase[x.tipo] || recClase.info}">${x.tipo === 'alerta' ? '⚠️' : '💡'} ${E(x.texto)}</p>`).join('')}</div></div>` : ''}
+                </div>
+            </div>`;
+        }
+
+        // ======================= NAVEGACIÓN =======================
+        function render() {
+            renderStepper();
+            const cont = document.getElementById('pasoContenido');
+            cont.innerHTML = [renderPaso1, renderPaso2, renderPaso3, renderPaso4][estado.paso - 1]();
+            [enlazarPaso1, enlazarPaso2, enlazarPaso3, () => { if (estado.resumen) pintarPaso4(); else calcular(); }][estado.paso - 1]();
+
+            document.getElementById('btnAnterior').classList.toggle('hidden', estado.paso === 1);
+            document.getElementById('btnSiguiente').classList.toggle('hidden', estado.paso === 4);
+            document.getElementById('btnGuardar').classList.toggle('hidden', estado.paso !== 4);
+            document.getElementById('btnGuardarClonar').classList.toggle('hidden', estado.paso !== 4);
+            document.getElementById('btnGuardar').textContent = estado.id ? '💾 Guardar cambios' : '💾 Guardar';
+        }
+
+        function irA(paso) {
+            estado.paso = paso;
+            render();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function siguiente() {
+            let e = {};
+            if (estado.paso === 1) e = validarPaso1();
+            if (estado.paso === 2 && estado.items.length === 0) e = { items: 'Agrega al menos un alimento para continuar.' };
+            if (estado.paso === 3) e = validarPaso3();
+            estado.errores = e;
+            if (Object.keys(e).length) {
+                if (estado.paso === 1) render();
+                else {
+                    const p = document.getElementById(estado.paso === 2 ? 'errorItems' : 'errorCant');
+                    if (p) p.textContent = e.items;
+                }
+                NT.toast('Revisa los datos', Object.values(e)[0], 'error');
+                return;
+            }
+            irA(estado.paso + 1);
+        }
+
+        async function guardar(clonarDespues) {
+            if (guardando) return;
+            const e = { ...validarPaso1(), ...validarPaso3() };
+            if (Object.keys(e).length) {
+                estado.errores = e;
+                irA(e.items ? (estado.items.length ? 3 : 2) : 1);
+                return;
+            }
+            guardando = true;
+            const btn = document.getElementById(clonarDespues ? 'btnGuardarClonar' : 'btnGuardar');
+            const texto = btn.textContent; btn.disabled = true; btn.textContent = 'Guardando…';
+
+            const cuerpo = {
+                nombre: estado.nombre.trim(), fecha: estado.fecha, tipoComida: estado.tipoComida,
+                perfilEstudianteId: estado.perfilEstudianteId, observaciones: estado.observaciones,
+                items: estado.items.map(i => ({ alimentoId: i.alimentoId, cantidad: i.cantidad, unidad: i.unidad }))
+            };
+            const r = estado.id ? await NT.api(`/api/menus/${estado.id}`, 'PUT', cuerpo) : await NT.api('/api/menus', 'POST', cuerpo);
+            guardando = false; btn.disabled = false; btn.textContent = texto;
+
+            if (r.ok) {
+                sucio = false;
+                const id = r.data.id;
+                if (clonarDespues) {
+                    NT.toastDespues('Menú guardado', 'Ahora puedes ajustar la copia antes de guardarla');
+                    location.href = `/Modules/03_Alimentos/Menus/Crear?clonarDe=${id}`;
+                } else {
+                    NT.toastDespues(estado.id ? 'Menú actualizado' : 'Menú guardado', `${cuerpo.nombre} · ${N(r.data.resumen.calorias.valor, 0)} kcal`);
+                    location.href = `/Modules/03_Alimentos/Menus/Detalle/${id}`;
+                }
+                return;
+            }
+            if (r.status === 400) {
+                const errs = NT.erroresDe(r.data);
+                estado.errores = errs;
+                const pasoErr = (errs.nombre || errs.fecha || errs.tipoComida || errs.perfilEstudianteId || errs.observaciones) ? 1 : 3;
+                NT.toast('No se pudo guardar', Object.values(errs)[0] || 'Revisa los datos', 'error');
+                irA(pasoErr);
+                return;
+            }
+            NT.toast('No se pudo guardar el menú', r.data?.mensaje || '', 'error');
+        }
+
+        document.getElementById('btnSiguiente').addEventListener('click', siguiente);
+        document.getElementById('btnAnterior').addEventListener('click', () => { estado.errores = {}; irA(estado.paso - 1); });
+        document.getElementById('btnGuardar').addEventListener('click', () => guardar(false));
+        document.getElementById('btnGuardarClonar').addEventListener('click', () => guardar(true));
+        document.getElementById('btnCancelar').addEventListener('click', () => {
+            const volver = () => { sucio = false; location.href = '/Modules/03_Alimentos/Menus'; return null; };
+            if (!sucio) { volver(); return; }
+            NT.confirmar({ titulo: '¿Descartar cambios?', mensaje: 'Los datos del menú que no guardaste se perderán.', textoBoton: 'Descartar', accion: async () => volver() });
+        });
+        window.addEventListener('beforeunload', e => { if (sucio && !guardando) { e.preventDefault(); e.returnValue = ''; } });
+        document.addEventListener('keydown', e => {
+            if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type !== 'search' && estado.paso < 4) { e.preventDefault(); siguiente(); }
+        });
+
+        render();
+    })();
+    </script>
+}

@@ -1,0 +1,37 @@
+@page "/Modules/03_Alimentos/MiNutricion"
+@model SmartNutriTracker.Web.Modules.Alimentos.MiNutricionModel
+@{
+    Layout = "/Pages/Shared/_Layout.cshtml";
+    ViewData["Title"] = "Mi nutrición";
+    ViewData["ModoEstudiante"] = true;
+}
+
+<div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-6">
+    <div>
+        <p class="text-xs text-slate-500"><a href="/Dashboard" class="hover:underline">Dashboard</a> / Mi nutrición</p>
+        <h1 class="text-3xl font-extrabold text-[#1a2a4a] mt-1">Mi nutrición</h1>
+        <p class="text-sm text-slate-500 mt-1">Tu diagnóstico, tus hábitos y los menús que te asignó el nutricionista. Solo lectura.</p>
+    </div>
+    <div class="flex gap-2 shrink-0">
+        <a href="/Account/MiPerfil" class="px-4 py-2 rounded-lg text-sm font-semibold border border-emerald-600 bg-white text-emerald-700 hover:bg-emerald-50">Mi foto de perfil</a>
+        <a href="/Modules/02_PerfilReportes/Perfil" class="px-4 py-2 rounded-lg text-sm font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50">Mis datos personales</a>
+    </div>
+</div>
+
+@if (Model.Ficha is null)
+{
+    <div class="rounded-2xl border-2 border-dashed border-slate-200 bg-white p-10 text-center">
+        <p class="text-4xl">🔗</p>
+        <p class="font-bold text-slate-700 mt-2">Tu cuenta todavía no está vinculada a una ficha de estudiante</p>
+        <p class="text-sm text-slate-500 mt-1">Pídele a tu docente que registre tu ficha (módulo de Perfil) con tu cuenta de acceso.</p>
+    </div>
+}
+else
+{
+    <div class="mb-5 rounded-xl bg-[#1a2a4a] text-white px-6 py-4">
+        <p class="text-lg font-extrabold">Hola, @Model.Ficha.Nombre.Split(' ')[0] 👋</p>
+        <p class="text-xs text-slate-300">@Model.Ficha.Curso · Tus hábitos y tu diagnóstico los registra el nutricionista del colegio en cada consulta.</p>
+    </div>
+    <partial name="/Modules/03_Alimentos/Shared/_FichaNutricional.cshtml" model="Model.Ficha" view-data="ViewData" />
+    @if (Model.Seguimiento != null) { <partial name="/Modules/03_Alimentos/Shared/_Seguimiento.cshtml" model="Model.Seguimiento" view-data="ViewData" /> }
+}

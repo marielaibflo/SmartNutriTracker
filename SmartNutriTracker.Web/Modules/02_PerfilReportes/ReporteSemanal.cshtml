@@ -1,0 +1,109 @@
+@page "/Modules/02_PerfilReportes/ReporteSemanal"
+@model SmartNutriTracker.Web.Modules.PerfilReportes.ReporteSemanalModel
+@using System.Globalization
+@using SmartNutriTracker.Web.Modules.PerfilReportes.Services
+@{
+    Layout = "/Pages/Shared/_Layout.cshtml";
+    ViewData["Title"] = "Reporte nutricional semanal";
+    var r = Model.Reporte;
+    var anterior = r.Inicio.AddDays(-7).ToString("yyyy-MM-dd");
+    var siguiente = r.Inicio.AddDays(7).ToString("yyyy-MM-dd");
+    var actual = r.Inicio.ToString("yyyy-MM-dd");
+}
+
+<div class="space-y-6">
+    <div class="flex flex-col md:flex-row md:items-end md:justify-between gap-4">
+        <div>
+            <a href="/Modules/02_PerfilReportes" class="text-xs font-semibold text-emerald-700 hover:underline">&larr; Volver al módulo</a>
+            <span class="block mt-2 text-[11px] font-bold text-emerald-700">HU-11</span>
+            <h1 class="text-2xl font-extrabold text-slate-900">Reporte nutricional semanal</h1>
+            <p class="text-sm text-slate-500">
+                Semana del <strong>@r.Inicio.ToString("dd/MM/yyyy")</strong> al <strong>@r.Fin.ToString("dd/MM/yyyy")</strong>
+            </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 text-xs font-bold">
+            <a href="?semana=@anterior" class="px-3 py-2 rounded-xl border border-slate-300 hover:bg-slate-50">&larr; Anterior</a>
+            <form method="get" class="flex items-center gap-2">
+                <input type="date" name="semana" value="@actual" class="px-3 py-2 rounded-xl border border-slate-300" />
+                <button type="submit" class="px-3 py-2 rounded-xl border border-slate-300 hover:bg-slate-50">Ir</button>
+            </form>
+            <a href="?semana=@siguiente" class="px-3 py-2 rounded-xl border border-slate-300 hover:bg-slate-50">Siguiente &rarr;</a>
+            <a href="?handler=Csv&semana=@actual" class="px-3 py-2 rounded-xl bg-[#059669] hover:bg-[#047857] text-white">⬇ CSV</a>
+            <button type="button" onclick="window.print()" class="px-3 py-2 rounded-xl border border-slate-300 hover:bg-slate-50">🖨 Imprimir</button>
+        </div>
+    </div>
+
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white rounded-2xl p-4 border border-slate-200">
+            <p class="text-xs text-slate-500">Estudiantes en seguimiento</p>
+            <p class="text-3xl font-extrabold text-slate-900">@r.TotalEstudiantes</p>
+        </div>
+        <div class="bg-white rounded-2xl p-4 border border-slate-200">
+            <p class="text-xs text-slate-500">Con medición esta semana</p>
+            <p class="text-3xl font-extrabold text-emerald-700">@r.ConMedicion</p>
+        </div>
+        <div class="bg-white rounded-2xl p-4 border border-slate-200">
+            <p class="text-xs text-slate-500">Sin medición</p>
+            <p class="text-3xl font-extrabold text-slate-600">@r.SinMedicion</p>
+        </div>
+        <div class="bg-white rounded-2xl p-4 border border-slate-200">
+            <p class="text-xs text-slate-500">En riesgo</p>
+            <p class="text-3xl font-extrabold text-red-600">@r.EnRiesgo</p>
+        </div>
+    </div>
+
+    <div class="bg-white rounded-3xl p-6 border border-slate-200 shadow-sm">
+        @if (r.Filas.Count == 0)
+        {
+            <p class="text-sm text-slate-500">No hay estudiantes registrados hasta esta semana.</p>
+        }
+        else
+        {
+            <div class="overflow-x-auto">
+                <table class="w-full text-xs">
+                    <thead>
+                        <tr class="text-left text-slate-500 border-b border-slate-200">
+                            <th class="py-2 pr-3">Estudiante</th>
+                            <th class="py-2 pr-3">Curso</th>
+                            <th class="py-2 pr-3">Peso ini → fin</th>
+                            <th class="py-2 pr-3">Var.</th>
+                            <th class="py-2 pr-3">IMC</th>
+                            <th class="py-2 pr-3">Clasificación</th>
+                            <th class="py-2 pr-3">Estado</th>
+                            <th class="py-2">Observación</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var f in r.Filas)
+                        {
+                            <tr class="border-b border-slate-100">
+                                <td class="py-2 pr-3 font-semibold text-slate-800">
+                                    <a href="/Modules/02_PerfilReportes/Perfil/@f.PerfilId" class="hover:underline">@f.Nombre</a>
+                                </td>
+                                <td class="py-2 pr-3">@f.Curso</td>
+                                <td class="py-2 pr-3 whitespace-nowrap">
+                                    @(f.PesoInicial.HasValue ? f.PesoInicial.Value.ToString("0.0") : "—") → @f.PesoFinal.ToString("0.0")
+                                </td>
+                                <td class="py-2 pr-3">@(f.VariacionKg.HasValue ? f.VariacionKg.Value.ToString("+0.0;-0.0;0.0") : "—")</td>
+                                <td class="py-2 pr-3 font-bold">@f.ImcFinal.ToString("0.0")</td>
+                                <td class="py-2 pr-3">
+                                    <span class="px-2 py-0.5 rounded-md border font-bold @CalculosNutricionales.ClasesClasificacion(f.Clasificacion)">@f.Clasificacion</span>
+                                </td>
+                                <td class="py-2 pr-3">
+                                    <span class="px-2 py-0.5 rounded-md font-bold @CalculosNutricionales.ClasesEstado(f.Estado)">@f.Estado</span>
+                                </td>
+                                <td class="py-2 text-slate-500">@f.Observacion</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+
+    <p class="text-[11px] text-slate-400">
+        El reporte se genera automáticamente con las mediciones registradas (semana de lunes a domingo).
+        “Cambio brusco” = variación de 1.5 kg o más en la semana.
+    </p>
+</div>

@@ -1,0 +1,161 @@
+@page "/Modules/02_PerfilReportes/Perfil/{id:int?}"
+@model SmartNutriTracker.Web.Modules.PerfilReportes.PerfilModel
+@using System.Globalization
+@using SmartNutriTracker.Web.Modules.PerfilReportes.Services
+@{
+    Layout = "/Pages/Shared/_Layout.cshtml";
+    ViewData["Title"] = "Perfil del estudiante";
+}
+
+<div class="space-y-6">
+    <div>
+        <a href="/Modules/02_PerfilReportes" class="text-xs font-semibold text-emerald-700 hover:underline">&larr; Volver al módulo</a>
+        <span class="block mt-2 text-[11px] font-bold text-emerald-700">HU-09</span>
+        <h1 class="text-2xl font-extrabold text-slate-900">Perfil del estudiante</h1>
+    </div>
+
+    @if (!string.IsNullOrEmpty(Model.Mensaje))
+    {
+        <div class="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-sm text-emerald-900 font-semibold">✅ @Model.Mensaje</div>
+    }
+
+    @if (Model.Perfil == null)
+    {
+        <div class="bg-white rounded-3xl p-8 border border-slate-200 shadow-sm">
+            @if (Model.Rol == "Estudiante")
+            {
+                <h2 class="font-extrabold text-slate-900">Aún no tienes una ficha registrada</h2>
+                <p class="text-sm text-slate-500 mt-1">Pide a tu docente que te registre usando tu correo de acceso para ver aquí tu IMC y tu historial.</p>
+            }
+            else
+            {
+                <h2 class="font-extrabold text-slate-900">Selecciona un estudiante</h2>
+                <p class="text-sm text-slate-500 mt-1">Abre un perfil desde el Dashboard, el Registro o el Reporte semanal.</p>
+            }
+        </div>
+    }
+    else
+    {
+        var p = Model.Perfil;
+        var imc = p.Imc;
+        var posicion = Math.Clamp((imc - 12.0) / 28.0, 0.0, 1.0) * 100.0;
+        var posCss = posicion.ToString("0.0", CultureInfo.InvariantCulture);
+        var rango = CalculosNutricionales.RangoPesoSaludable(p.TallaCm);
+        var editarUrl = Model.EsPropio ? "/Modules/02_PerfilReportes/Editar" : "/Modules/02_PerfilReportes/Editar/" + p.Id;
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div class="lg:col-span-2 bg-white rounded-3xl p-6 border border-slate-200 shadow-sm space-y-4">
+                <div class="flex items-start justify-between gap-4">
+                    <div>
+                        <h2 class="text-xl font-extrabold text-slate-900">@p.NombreCompleto</h2>
+                        <p class="text-xs text-slate-500">@p.Curso &bull; @p.Edad años &bull; @p.Sexo</p>
+                    </div>
+                    @if (Model.PuedeEditar)
+                    {
+                        <a href="@editarUrl" class="px-4 py-2 rounded-xl bg-[#059669] hover:bg-[#047857] text-white text-xs font-bold transition shrink-0">✏️ Editar</a>
+                    }
+                </div>
+
+                <dl class="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+                    <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200">
+                        <dt class="text-slate-500">Peso</dt>
+                        <dd class="text-lg font-extrabold text-slate-900">@p.PesoKg.ToString("0.0") kg</dd>
+                    </div>
+                    <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200">
+                        <dt class="text-slate-500">Talla</dt>
+                        <dd class="text-lg font-extrabold text-slate-900">@p.TallaCm.ToString("0.0") cm</dd>
+                    </div>
+                    <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200">
+                        <dt class="text-slate-500">IMC</dt>
+                        <dd class="text-lg font-extrabold text-slate-900">@imc.ToString("0.0")</dd>
+                    </div>
+                    <div class="p-3 rounded-2xl border @CalculosNutricionales.ClasesClasificacion(p.Clasificacion)">
+                        <dt class="opacity-70">Clasificación</dt>
+                        <dd class="text-lg font-extrabold">@p.Clasificacion</dd>
+                    </div>
+                </dl>
+
+                <div class="space-y-1">
+                    <p class="text-xs font-bold text-slate-700">Posición de tu IMC</p>
+                    <div class="relative pt-2 pb-5">
+                        <div class="flex h-3 rounded-full overflow-hidden">
+                            <div class="bg-sky-400" style="width:23.2%"></div>
+                            <div class="bg-emerald-400" style="width:23.2%"></div>
+                            <div class="bg-amber-400" style="width:17.9%"></div>
+                            <div class="bg-red-400" style="width:35.7%"></div>
+                        </div>
+                        <div class="absolute top-0 -translate-x-1/2" style="left:@(posCss)%">
+                            <div class="w-0.5 h-7 bg-slate-900 mx-auto"></div>
+                        </div>
+                    </div>
+                    <div class="flex justify-between text-[10px] text-slate-400">
+                        <span>Bajo peso &lt; 18.5</span><span>Normal 18.5–24.9</span><span>Sobrepeso 25–29.9</span><span>Obesidad &ge; 30</span>
+                    </div>
+                </div>
+
+                <p class="text-[11px] text-slate-400">
+                    Clasificación referencial con cortes estándar de IMC; para menores de edad, el análisis clínico final corresponde al nutricionista.
+                </p>
+            </div>
+
+            <div class="space-y-6">
+                <div class="bg-emerald-50/60 rounded-3xl p-6 border border-emerald-200 space-y-2">
+                    <h3 class="font-extrabold text-emerald-900 text-sm">🎯 Objetivo nutricional</h3>
+                    <p class="text-sm font-bold text-slate-900">@p.Objetivo</p>
+                    @if (p.TallaCm > 0)
+                    {
+                        <p class="text-xs text-slate-600">
+                            Rango de peso con IMC normal para @p.TallaCm.ToString("0") cm:
+                            <strong>@rango.Min.ToString("0.0") – @rango.Max.ToString("0.0") kg</strong>
+                        </p>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(p.Observaciones))
+                    {
+                        <p class="text-xs text-slate-500">📝 @p.Observaciones</p>
+                    }
+                </div>
+
+                <div class="bg-white rounded-3xl p-6 border border-slate-200 shadow-sm space-y-1 text-xs text-slate-600">
+                    <h3 class="font-extrabold text-slate-900 text-sm">Datos personales</h3>
+                    <p>Fecha de nacimiento: <strong>@p.FechaNacimiento.ToString("dd/MM/yyyy")</strong></p>
+                    <p>Documento: <strong>@(string.IsNullOrWhiteSpace(p.Documento) ? "—" : p.Documento)</strong></p>
+                    <p>Registrado: <strong>@p.FechaRegistro.ToString("dd/MM/yyyy")</strong></p>
+                    <p>Última actualización: <strong>@p.FechaActualizacion.ToString("dd/MM/yyyy HH:mm")</strong></p>
+                </div>
+            </div>
+        </div>
+
+        <div class="bg-white rounded-3xl p-6 border border-slate-200 shadow-sm">
+            <h3 class="font-extrabold text-slate-900 mb-3">Historial de mediciones</h3>
+            <div class="overflow-x-auto">
+                <table class="w-full text-xs">
+                    <thead>
+                        <tr class="text-left text-slate-500 border-b border-slate-200">
+                            <th class="py-2 pr-3">Fecha</th>
+                            <th class="py-2 pr-3">Peso (kg)</th>
+                            <th class="py-2 pr-3">Talla (cm)</th>
+                            <th class="py-2 pr-3">IMC</th>
+                            <th class="py-2 pr-3">Clasificación</th>
+                            <th class="py-2">Nota</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var m in Model.Historial)
+                        {
+                            <tr class="border-b border-slate-100">
+                                <td class="py-2 pr-3">@m.FechaMedicion.ToString("dd/MM/yyyy HH:mm")</td>
+                                <td class="py-2 pr-3">@m.PesoKg.ToString("0.0")</td>
+                                <td class="py-2 pr-3">@m.TallaCm.ToString("0.0")</td>
+                                <td class="py-2 pr-3 font-bold">@m.Imc.ToString("0.0")</td>
+                                <td class="py-2 pr-3">
+                                    <span class="px-2 py-0.5 rounded-md border font-bold @CalculosNutricionales.ClasesClasificacion(m.Clasificacion)">@m.Clasificacion</span>
+                                </td>
+                                <td class="py-2 text-slate-500">@m.Nota</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+</div>

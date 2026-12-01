@@ -1,0 +1,106 @@
+@page "/Modules/06_Notificaciones"
+@model SmartNutriTracker.Web.Modules.Notificaciones.IndexModel
+@{
+    Layout = "/Pages/Shared/_Layout.cshtml";
+    ViewData["Title"] = "Centro de Alertas y Recordatorios";
+    string Chip(string tipo, string sev) => tipo == "Recordatorio" && sev == "Info" ? "bg-blue-100 text-blue-800" : sev switch
+    {
+        "Alta" => "bg-red-100 text-red-800",
+        "Media" => "bg-amber-100 text-amber-800",
+        _ => "bg-blue-100 text-blue-800"
+    };
+    string Borde(string sev) => sev switch { "Alta" => "border-l-red-500", "Media" => "border-l-amber-400", _ => "border-l-blue-400" };
+    string Tab(string? t) => Model.Tipo == t ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800";
+    var esAdmin = User.IsInRole("Admin");
+}
+
+<div class="bg-white rounded-3xl p-6 lg:p-8 border border-slate-200 shadow-sm">
+    <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+        <div>
+            <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-orange-100 text-orange-800">Equipo 6 &bull; Notificaciones y Logs &bull; HU-27, HU-28, HU-29, HU-32</span>
+            <h1 class="text-2xl lg:text-3xl font-extrabold text-slate-900 mt-2">Centro de Alertas y Recordatorios</h1>
+            <p class="text-sm text-slate-500 mt-1">Alertas cuando un estudiante supera los límites saludables y recordatorios diarios, dentro del sistema.</p>
+        </div>
+        <div class="flex flex-wrap gap-2 shrink-0">
+            @if (esAdmin) { <a href="/Modules/06_Notificaciones/Logs" class="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 text-xs font-bold hover:bg-slate-50" id="btnLogs">📜 Logs del sistema</a> }
+            <a href="/swagger" target="_blank" class="px-4 py-2.5 rounded-xl bg-[#059669] hover:bg-[#047857] text-white text-xs font-bold transition">⚡ Abrir Swagger UI</a>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrEmpty(Model.Mensaje)) { <div role="status" class="mt-5 p-3.5 rounded-xl border bg-emerald-50 border-emerald-200 text-emerald-800 text-sm" id="mensajeOk">@Model.Mensaje</div> }
+    @if (!string.IsNullOrEmpty(Model.Error)) { <div role="alert" class="mt-5 p-3.5 rounded-xl border bg-red-50 border-red-200 text-red-800 text-sm" id="mensajeError">@Model.Error</div> }
+
+    <div class="mt-6 grid grid-cols-3 gap-3 max-w-xl">
+        <div class="p-3 rounded-2xl border border-slate-200"><p class="text-[11px] text-slate-500">Sin leer</p><p class="text-2xl font-extrabold text-slate-900" id="totalNoLeidas">@Model.Resumen.NoLeidas</p></div>
+        <div class="p-3 rounded-2xl border border-slate-200"><p class="text-[11px] text-slate-500">Alertas</p><p class="text-2xl font-extrabold text-red-600">@Model.Resumen.AlertasNoLeidas</p></div>
+        <div class="p-3 rounded-2xl border border-slate-200"><p class="text-[11px] text-slate-500">Recordatorios</p><p class="text-2xl font-extrabold text-blue-600">@Model.Resumen.RecordatoriosNoLeidos</p></div>
+    </div>
+
+    <div class="mt-6 flex flex-wrap items-center justify-between gap-3">
+        <div class="inline-flex p-1 rounded-xl bg-slate-100 text-sm font-semibold" role="tablist">
+            <a href="?" class="px-4 py-1.5 rounded-lg @Tab(null)" id="tabTodas">Todas</a>
+            <a href="?tipo=Alerta" class="px-4 py-1.5 rounded-lg @Tab("Alerta")" id="tabAlerta">Alerta</a>
+            <a href="?tipo=Recordatorio" class="px-4 py-1.5 rounded-lg @Tab("Recordatorio")" id="tabRecordatorio">Recordatorio</a>
+        </div>
+        <div class="flex gap-2">
+            @if (Model.Yo.EsPersonal)
+            {
+                <form method="post" asp-page-handler="Revisar" asp-route-tipo="@Model.Tipo"><button class="px-3 py-2 rounded-lg text-xs font-bold border border-slate-300 text-slate-700 hover:bg-slate-50" id="btnRevisar">🔎 Revisar hábitos ahora</button></form>
+            }
+            @if (Model.Resumen.NoLeidas > 0)
+            {
+                <form method="post" asp-page-handler="LeerTodas" asp-route-tipo="@Model.Tipo"><button class="px-3 py-2 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100" id="btnLeerTodas">✓ Marcar todas leídas</button></form>
+            }
+        </div>
+    </div>
+
+    @* ---------------- Crear / simular (HU-32: probar el flujo de alertas) ---------------- *@
+    <form method="post" asp-page-handler="Crear" asp-route-tipo="@Model.Tipo" class="mt-5 p-4 rounded-2xl bg-slate-50 border border-slate-200 grid grid-cols-1 md:grid-cols-12 gap-3 items-end" id="formSimular">
+        <div class="md:col-span-2"><label class="block text-xs font-semibold text-slate-600 mb-1" for="nTipo">Tipo</label>
+            <select id="nTipo" name="Nueva.Tipo" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"><option>Alerta</option><option>Recordatorio</option></select></div>
+        <div class="md:col-span-2"><label class="block text-xs font-semibold text-slate-600 mb-1" for="nSeveridad">Severidad</label>
+            <select id="nSeveridad" name="Nueva.Severidad" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"><option>Alta</option><option selected>Media</option><option>Info</option></select></div>
+        <div class="md:col-span-3"><label class="block text-xs font-semibold text-slate-600 mb-1" for="nTitulo">Título</label>
+            <input id="nTitulo" name="Nueva.Titulo" required minlength="3" maxlength="120" placeholder="Ej. Exceso de azúcar" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" /></div>
+        <div class="md:col-span-5"><label class="block text-xs font-semibold text-slate-600 mb-1" for="nMensaje">Mensaje</label>
+            <input id="nMensaje" name="Nueva.Mensaje" required minlength="3" maxlength="600" placeholder="Detalle de la alerta o recordatorio" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" /></div>
+        <div class="@(Model.Destinos.Count > 1 ? "md:col-span-9" : "hidden")"><label class="block text-xs font-semibold text-slate-600 mb-1" for="nDestino">Para</label>
+            <select id="nDestino" name="Nueva.Destino" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white">
+                @foreach (var d in Model.Destinos) { <option value="@d.Valor">@d.Texto</option> }
+            </select></div>
+        <div class="@(Model.Destinos.Count > 1 ? "md:col-span-3" : "md:col-span-12")">
+            <button class="w-full px-4 py-2.5 rounded-lg text-sm font-bold bg-orange-500 text-white hover:bg-orange-600" id="btnSimular">+ @(Model.Destinos.Count > 1 ? "Enviar / Simular" : "Simular")</button>
+        </div>
+    </form>
+
+    @* ---------------- Bandeja ---------------- *@
+    <div class="mt-6 space-y-3" id="listaNotificaciones">
+        @if (Model.Notificaciones.Count == 0)
+        {
+            <div class="p-8 rounded-2xl border border-dashed border-slate-300 text-center text-sm text-slate-500" id="sinNotificaciones">🔕 No tienes notificaciones @(Model.Tipo == null ? "" : "de tipo " + Model.Tipo.ToLower()).</div>
+        }
+        @foreach (var n in Model.Notificaciones)
+        {
+            <div class="notificacion p-4 rounded-2xl border border-slate-200 border-l-4 @Borde(n.Severidad) @(n.Leida ? "opacity-60" : "bg-white") flex flex-col sm:flex-row sm:items-center gap-3" data-id="@n.Id" data-leida="@(n.Leida ? "si" : "no")">
+                <div class="flex-1 min-w-0">
+                    <span class="inline-block px-2 py-0.5 rounded-md text-[11px] font-bold @Chip(n.Tipo, n.Severidad)">@n.Tipo &bull; @n.Severidad</span>
+                    <p class="font-bold text-slate-900 mt-1">@n.Titulo</p>
+                    <p class="text-sm text-slate-600">@n.Mensaje</p>
+                    <p class="text-[11px] text-slate-400 mt-1">@n.FechaCreacion.ToString("dd/MM/yyyy HH:mm") · @n.Origen
+                        @if (!string.IsNullOrEmpty(n.Enlace)) { <text> · </text><a href="@n.Enlace" class="text-emerald-700 font-semibold hover:underline">Ver detalle →</a> }
+                    </p>
+                </div>
+                @if (n.Leida)
+                {
+                    <span class="text-xs font-semibold text-slate-400 shrink-0">✓ Leída</span>
+                }
+                else
+                {
+                    <form method="post" asp-page-handler="Leer" asp-route-id="@n.Id" asp-route-tipo="@Model.Tipo" class="shrink-0">
+                        <button class="px-4 py-2 rounded-lg text-xs font-bold bg-[#059669] text-white hover:bg-[#047857] btn-leer">Marcar leída</button>
+                    </form>
+                }
+            </div>
+        }
+    </div>
+</div>

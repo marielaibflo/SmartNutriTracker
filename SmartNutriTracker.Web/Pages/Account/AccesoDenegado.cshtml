@@ -1,0 +1,9 @@
+@page "/Account/AccesoDenegado"
+@attribute [Microsoft.AspNetCore.Authorization.AllowAnonymous]
+@{
+    Layout = "_AuthLayout";
+    ViewData["Title"] = "Acceso denegado";
+}
+<h2 class="text-2xl font-extrabold text-slate-900">No tienes permiso para ver esta página</h2>
+<p class="text-sm text-slate-500 mt-2 mb-6">Tu rol no tiene acceso a esta sección. Si crees que es un error, consulta con el administrador.</p>
+<a href="/" class="btn-primario">Ir a mi inicio</a>

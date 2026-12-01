@@ -1,0 +1,47 @@
+@page "/Account/Activar"
+@model SmartNutriTracker.Web.Pages.Account.ActivarModel
+@{
+    Layout = "_AuthLayout";
+    ViewData["Title"] = "Activar mi cuenta";
+}
+<a href="/Account/Login" class="text-sm enlace">← Volver a iniciar sesión</a>
+<h2 class="text-2xl font-extrabold text-slate-900 mt-4">Activar mi cuenta</h2>
+<p class="text-sm text-slate-500 mt-1 mb-6">Para estudiantes del Colegio Innovare. Tu nutricionista o docente te entrega un <strong>código de activación</strong> de 8 caracteres.</p>
+
+<partial name="_Aviso" model='("error", Model.MensajeError)' />
+
+<form method="post" class="space-y-4" novalidate>
+    <div class="grid sm:grid-cols-2 gap-4">
+        <div>
+            <label asp-for="Input.Documento" class="etiqueta">Documento (CI)</label>
+            <input asp-for="Input.Documento" class="campo" inputmode="numeric" autocomplete="off" />
+            <span asp-validation-for="Input.Documento" class="text-xs text-red-600 mt-1 block"></span>
+        </div>
+        <div>
+            <label asp-for="Input.Codigo" class="etiqueta">Código de activación</label>
+            <input asp-for="Input.Codigo" class="campo uppercase tracking-widest font-mono" placeholder="XXXX-XXXX" autocomplete="one-time-code" />
+            <span asp-validation-for="Input.Codigo" class="text-xs text-red-600 mt-1 block"></span>
+        </div>
+    </div>
+    <div>
+        <label asp-for="Input.Email" class="etiqueta">Tu correo</label>
+        <input asp-for="Input.Email" type="email" class="campo" autocomplete="email" placeholder="Puede ser tu Gmail para entrar también con Google" />
+        <span asp-validation-for="Input.Email" class="text-xs text-red-600 mt-1 block"></span>
+    </div>
+    <div>
+        <label asp-for="Input.Password" class="etiqueta">Crea una contraseña</label>
+        <div class="relative">
+            <input asp-for="Input.Password" id="clave1" type="password" class="campo pr-20" autocomplete="new-password" oninput="medir(this.value)" />
+            <button type="button" onclick="verClave('clave1', this)" class="absolute inset-y-0 right-0 px-3 text-xs font-semibold text-slate-500"><span>Mostrar</span></button>
+        </div>
+        <partial name="_ReglasClave" />
+        <span asp-validation-for="Input.Password" class="text-xs text-red-600 mt-1 block"></span>
+    </div>
+    <div>
+        <label asp-for="Input.ConfirmarPassword" class="etiqueta">Repite la contraseña</label>
+        <input asp-for="Input.ConfirmarPassword" type="password" class="campo" autocomplete="new-password" />
+        <span asp-validation-for="Input.ConfirmarPassword" class="text-xs text-red-600 mt-1 block"></span>
+    </div>
+    <button type="submit" class="btn-primario">Activar cuenta</button>
+    <p class="text-xs text-slate-500">Al activar, tu cuenta queda vinculada a tu ficha. Solo tú y el equipo de salud del colegio ven tus datos.</p>
+</form>

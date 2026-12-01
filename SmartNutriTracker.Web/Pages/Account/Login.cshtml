@@ -1,0 +1,94 @@
+@page "/Account/Login"
+@model SmartNutriTracker.Web.Pages.Account.LoginModel
+@{
+    Layout = "_AuthLayout";
+    ViewData["Title"] = "Iniciar sesión";
+}
+
+<h2 class="text-2xl font-extrabold text-slate-900">Iniciar sesión</h2>
+<p class="text-sm text-slate-500 mt-1 mb-7">Ingresa con la cuenta que te entregó el colegio.</p>
+
+<partial name="_Aviso" model='("error", Model.MensajeError)' />
+<partial name="_Aviso" model='("ok", Model.MensajeInfo)' />
+
+<form method="post" class="space-y-4" novalidate>
+    <input type="hidden" asp-for="ReturnUrl" />
+    <div>
+        <label asp-for="Input.Email" class="etiqueta">Correo electrónico</label>
+        <input asp-for="Input.Email" id="inputEmail" type="email" class="campo" placeholder="nombre@innovare.edu.bo" autocomplete="username" autofocus />
+        <span asp-validation-for="Input.Email" class="text-xs text-red-600 mt-1 block"></span>
+    </div>
+    <div>
+        <div class="flex items-center justify-between">
+            <label asp-for="Input.Password" class="etiqueta">Contraseña</label>
+            <button type="button" onclick="document.getElementById('ayudaClave').classList.toggle('hidden')" class="text-xs enlace mb-1.5">¿Olvidaste tu contraseña?</button>
+        </div>
+        <div class="relative">
+            <input asp-for="Input.Password" id="inputPassword" type="password" class="campo pr-20" autocomplete="current-password" />
+            <button type="button" onclick="verClave('inputPassword', this)" aria-label="Mostrar contraseña" class="absolute inset-y-0 right-0 px-3 text-xs font-semibold text-slate-500 hover:text-slate-800"><span>Mostrar</span></button>
+        </div>
+        <div id="ayudaClave" class="hidden mt-2 p-3 rounded-lg bg-slate-100 text-xs text-slate-600">
+            Por seguridad, las contraseñas solo las restablece el <strong>administrador</strong> del colegio. Te dará una contraseña temporal que deberás cambiar al entrar.
+        </div>
+    </div>
+    <label class="flex items-center gap-2 text-sm text-slate-600 cursor-pointer select-none">
+        <input asp-for="Input.Recordarme" type="checkbox" class="w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-600" />
+        Mantener la sesión en este equipo
+    </label>
+    <button type="submit" class="btn-primario">Iniciar sesión</button>
+</form>
+
+@if (Model.GoogleDisponible)
+{
+    <div class="flex items-center gap-3 my-5 text-xs text-slate-400"><span class="flex-1 h-px bg-slate-200"></span>o<span class="flex-1 h-px bg-slate-200"></span></div>
+    <form method="post" asp-page-handler="Google">
+        <input type="hidden" asp-for="ReturnUrl" />
+        <button type="submit" class="btn-secundario" id="btnGoogle">
+            <svg class="w-5 h-5" viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>
+            Continuar con Google
+        </button>
+    </form>
+    <p class="mt-2 text-[11px] text-slate-400 text-center">Solo para correos que ya tienen una cuenta en el sistema.</p>
+}
+
+<div class="mt-8 p-4 rounded-xl border border-slate-200 bg-white flex items-center justify-between gap-3">
+    <div>
+        <p class="text-sm font-bold text-slate-800">¿Eres estudiante y es tu primera vez?</p>
+        <p class="text-xs text-slate-500">Activa tu cuenta con tu CI y el código que te dio el colegio.</p>
+    </div>
+    <a href="/Account/Activar" class="shrink-0 px-3.5 py-2 rounded-lg border border-emerald-600 text-emerald-700 text-sm font-semibold hover:bg-emerald-50">Activar cuenta</a>
+</div>
+
+@if (Model.MostrarCuentasDemo)
+{
+    <details class="mt-6 rounded-xl border border-dashed border-amber-300 bg-amber-50/60 p-4 text-sm" id="cuentasDemo">
+        <summary class="cursor-pointer font-semibold text-amber-900">Cuentas de demostración (solo en desarrollo)</summary>
+        <p class="text-xs text-amber-800 mt-2 mb-3">Este panel se oculta en producción (<code>Seguridad:MostrarCuentasDemo</code>).</p>
+        <div class="grid gap-2">
+            @foreach (var c in SmartNutriTracker.Web.Pages.Account.LoginModel.CuentasDemo)
+            {
+                <button type="button" data-email="@c.Email" onclick="usarDemo(this)" class="text-left px-3 py-2 rounded-lg bg-white border border-amber-200 hover:border-amber-400">
+                    <span class="font-semibold text-slate-800">@c.Rol</span>
+                    <span class="block text-xs text-slate-500">@c.Email · @c.Descripcion</span>
+                </button>
+            }
+        </div>
+    </details>
+}
+
+<p class="mt-8 text-center text-xs text-slate-400">
+    ¿Desarrollador? <a href="/swagger" target="_blank" rel="noopener" class="enlace">Documentación de la API</a>
+</p>
+
+@section Scripts {
+    @if (Model.MostrarCuentasDemo)
+    {
+        <script>
+            function usarDemo(b) {
+                document.getElementById('inputEmail').value = b.dataset.email;
+                document.getElementById('inputPassword').value = 'Innovare2026*';
+                document.getElementById('inputPassword').focus();
+            }
+        </script>
+    }
+}

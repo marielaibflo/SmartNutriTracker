@@ -1,0 +1,107 @@
+@page "/Account/MiPerfil"
+@model SmartNutriTracker.Web.Pages.Account.MiPerfilModel
+@{
+    Layout = "/Pages/Shared/_Layout.cshtml";
+    ViewData["Title"] = "Mi perfil";
+    var u = Model.Usuario;
+}
+
+<div class="max-w-3xl">
+    <p class="text-xs text-slate-500"><a href="/Dashboard" class="hover:underline">Inicio</a> / Mi perfil</p>
+    <h1 class="text-3xl font-extrabold text-[#1a2a4a] mt-1 mb-6">Mi perfil</h1>
+
+    @if (!string.IsNullOrEmpty(Model.Mensaje))
+    {
+        <div role="status" class="mb-5 p-3.5 rounded-xl border bg-emerald-50 border-emerald-200 text-emerald-800 text-sm">@Model.Mensaje</div>
+    }
+    @if (!string.IsNullOrEmpty(Model.Error))
+    {
+        <div role="alert" class="mb-5 p-3.5 rounded-xl border bg-red-50 border-red-200 text-red-800 text-sm" id="errorFoto">@Model.Error</div>
+    }
+
+    <section class="bg-white rounded-2xl border border-slate-200 p-6 flex flex-col sm:flex-row gap-6 items-start">
+        <div class="shrink-0 text-center">
+            <img id="vistaFoto" src="/api/usuarios/@u.Id/foto?v=@Model.Version" alt="Foto de perfil de @u.NombreCompleto"
+                 class="w-36 h-36 rounded-full object-cover border-4 border-white shadow ring-1 ring-slate-200 bg-slate-100" />
+        </div>
+        <div class="flex-1 min-w-0">
+            <h2 class="text-xl font-extrabold text-slate-900">@u.NombreCompleto</h2>
+            <p class="text-sm text-slate-500">@u.Email</p>
+            <p class="mt-2"><span class="px-2 py-0.5 rounded-md text-xs font-bold bg-[#059669] text-white">@u.Rol</span></p>
+
+            <form method="post" asp-page-handler="Foto" enctype="multipart/form-data" class="mt-5" id="formFoto">
+                <label class="block text-xs font-bold text-slate-700 mb-1.5" for="foto">Foto de perfil</label>
+                <div class="flex flex-wrap items-center gap-2">
+                    <label class="px-4 py-2 rounded-lg text-sm font-semibold border border-slate-300 bg-white hover:bg-slate-50 cursor-pointer">
+                        Elegir imagen…
+                        <input type="file" id="foto" name="foto" accept="image/jpeg,image/png,image/webp,image/gif" class="sr-only" />
+                    </label>
+                    <button type="submit" id="btnSubirFoto" disabled class="px-4 py-2 rounded-lg text-sm font-bold bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed">Guardar foto</button>
+                </div>
+                <p id="infoFoto" class="text-xs text-slate-500 mt-2">JPG, PNG, WEBP o GIF · máximo 15 MB. Todos los usuarios del sistema pueden ver tu foto.</p>
+            </form>
+            @if (Model.TieneFoto)
+            {
+                <form method="post" asp-page-handler="QuitarFoto" class="mt-2">
+                    <button class="text-sm text-red-600 hover:underline">Quitar mi foto</button>
+                </form>
+            }
+
+            <div class="mt-6 pt-5 border-t border-slate-100 flex flex-wrap gap-2">
+                <a href="/Account/CambiarPassword" class="px-3.5 py-2 rounded-lg text-sm font-semibold border border-slate-300 bg-white hover:bg-slate-50">Cambiar contraseña</a>
+                @if (User.IsInRole("Estudiante"))
+                {
+                    <a href="/Modules/03_Alimentos/MiNutricion" class="px-3.5 py-2 rounded-lg text-sm font-semibold border border-emerald-600 text-emerald-700 hover:bg-emerald-50">Ver mi nutrición</a>
+                }
+            </div>
+        </div>
+    </section>
+</div>
+
+@section Scripts {
+<script>
+    // Vista previa y reducción de tamaño en el navegador: la foto se guarda en la nube a máx. 800 px
+    // (pesa ~100 KB en vez de varios MB). Si el navegador no puede reducirla, se sube la original (≤ 15 MB).
+    (function () {
+        const MAX = 15 * 1024 * 1024, LADO = 800;
+        const input = document.getElementById('foto'), btn = document.getElementById('btnSubirFoto');
+        const info = document.getElementById('infoFoto'), vista = document.getElementById('vistaFoto');
+        const original = info.textContent;
+
+        input.addEventListener('change', async () => {
+            const f = input.files[0];
+            btn.disabled = true;
+            if (!f) { info.textContent = original; return; }
+            if (!/^image\/(jpeg|png|webp|gif)$/.test(f.type)) { mostrar('Formato no permitido. Usa JPG, PNG, WEBP o GIF.', true); return; }
+            if (f.size > MAX) { mostrar(`La imagen pesa ${(f.size / 1048576).toFixed(1)} MB: el máximo es 15 MB.`, true); input.value = ''; return; }
+            vista.src = URL.createObjectURL(f);
+            if (f.type !== 'image/gif') {
+                try {
+                    const reducida = await reducir(f);
+                    if (reducida && reducida.size < f.size) {
+                        const dt = new DataTransfer();
+                        dt.items.add(new File([reducida], 'foto.jpg', { type: 'image/jpeg' }));
+                        input.files = dt.files;
+                    }
+                } catch (e) { /* se sube la original */ }
+            }
+            mostrar(`Lista para guardar (${(input.files[0].size / 1024).toFixed(0)} KB).`, false);
+            btn.disabled = false;
+        });
+
+        function mostrar(t, error) {
+            info.textContent = t;
+            info.className = 'text-xs mt-2 ' + (error ? 'text-red-600 font-semibold' : 'text-emerald-700 font-semibold');
+        }
+
+        async function reducir(f) {
+            const img = await createImageBitmap(f);
+            const escala = Math.min(1, LADO / Math.max(img.width, img.height));
+            const c = document.createElement('canvas');
+            c.width = Math.round(img.width * escala); c.height = Math.round(img.height * escala);
+            c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+            return await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
+        }
+    })();
+</script>
+}

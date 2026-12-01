@@ -1,0 +1,147 @@
+<!-- Utilidades compartidas por las vistas del Módulo 03: toast, llamadas a la API y helpers -->
+<div id="toastZona" class="fixed bottom-6 right-6 z-[80] flex flex-col gap-2 pointer-events-none"></div>
+
+<style>
+    .nt-modal { display: none; }
+    .nt-modal.abierto { display: flex; }
+    .nt-fade { animation: ntFade .18s ease-out; }
+    @@keyframes ntFade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+    .nt-input { width: 100%; border-radius: .6rem; border: 1px solid #e2e8f0; background: #f8fafc; padding: .55rem .75rem; font-size: .875rem; outline: none; }
+    .nt-input:focus { border-color: #3b82f6; background: #fff; box-shadow: 0 0 0 3px rgba(59,130,246,.15); }
+    .nt-input.invalido { border-color: #ef4444; background: #fef2f2; }
+    .nt-error { color: #dc2626; font-size: .72rem; margin-top: .25rem; min-height: 0; }
+    .nt-bar { height: .4rem; border-radius: 9999px; background: #e5e7eb; overflow: hidden; }
+    .nt-bar > span { display: block; height: 100%; border-radius: 9999px; transition: width .35s ease; }
+    @@media print { aside, footer, .no-print { display: none !important; } }
+</style>
+
+<script>
+    window.NT = (function () {
+        const iconos = { exito: '✓', error: '✕', info: 'ℹ' };
+        const colores = { exito: 'bg-[#22c55e] text-white', error: 'bg-[#ef4444] text-white', info: 'bg-[#1a2a4a] text-white' };
+
+        function toast(titulo, detalle = '', tipo = 'exito') {
+            const zona = document.getElementById('toastZona');
+            const el = document.createElement('div');
+            el.className = `nt-fade pointer-events-auto min-w-[260px] max-w-sm rounded-xl px-4 py-3 shadow-lg ${colores[tipo] || colores.info}`;
+            el.innerHTML = `<p class="text-sm font-bold">${iconos[tipo] || ''} ${escapar(titulo)}</p>` +
+                (detalle ? `<p class="text-xs opacity-90 mt-0.5">${escapar(detalle)}</p>` : '');
+            zona.appendChild(el);
+            setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity .3s'; }, 3200);
+            setTimeout(() => el.remove(), 3600);
+        }
+
+        // Guarda un toast para mostrarlo después de recargar o navegar (flujo: Guardar → Toast éxito → Actualizar lista)
+        function toastDespues(titulo, detalle = '', tipo = 'exito') {
+            try { sessionStorage.setItem('nt-toast', JSON.stringify({ titulo, detalle, tipo })); } catch { }
+        }
+
+        function mostrarToastPendiente() {
+            try {
+                const t = sessionStorage.getItem('nt-toast');
+                if (t) { sessionStorage.removeItem('nt-toast'); const d = JSON.parse(t); toast(d.titulo, d.detalle, d.tipo); }
+            } catch { }
+        }
+
+        // Llamada a la API del módulo con la cookie de sesión. Devuelve { ok, status, data }.
+        async function api(url, metodo = 'GET', cuerpo = null) {
+            const opciones = { method: metodo, headers: { 'Accept': 'application/json' }, credentials: 'same-origin' };
+            if (cuerpo !== null) { opciones.headers['Content-Type'] = 'application/json'; opciones.body = JSON.stringify(cuerpo); }
+            try {
+                const r = await fetch(url, opciones);
+                if (r.redirected && r.url.includes('/Account/Login')) { location.href = '/Account/Login'; return { ok: false, status: 401, data: null }; }
+                let data = null;
+                const texto = await r.text();
+                if (texto) { try { data = JSON.parse(texto); } catch { data = { mensaje: texto }; } }
+                return { ok: r.ok, status: r.status, data };
+            } catch (e) {
+                return { ok: false, status: 0, data: { mensaje: 'No se pudo conectar con el servidor.' } };
+            }
+        }
+
+        // Convierte los errores de ValidationProblemDetails en { campo: mensaje }
+        function erroresDe(data) {
+            const res = {};
+            if (data && data.errors) {
+                for (const [k, v] of Object.entries(data.errors)) {
+                    const campo = k.replace(/^\$\./, '').split('.')[0];
+                    res[campo.charAt(0).toLowerCase() + campo.slice(1)] = Array.isArray(v) ? v[0] : String(v);
+                }
+            }
+            return res;
+        }
+
+        function escapar(t) {
+            return String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        }
+
+        function num(v, dec = 1) {
+            const n = Number(v || 0);
+            return Number.isInteger(n) ? String(n) : n.toFixed(dec).replace(/\.0+$/, '');
+        }
+
+        function abrirModal(id) { const m = document.getElementById(id); m.classList.add('abierto'); document.body.style.overflow = 'hidden'; }
+        function cerrarModal(id) { const m = document.getElementById(id); m.classList.remove('abierto'); document.body.style.overflow = ''; }
+
+        // Cerrar modales con Esc o clic fuera
+        document.addEventListener('keydown', e => {
+            if (e.key === 'Escape') document.querySelectorAll('.nt-modal.abierto').forEach(m => cerrarModal(m.id));
+        });
+        document.addEventListener('click', e => {
+            if (e.target.classList && e.target.classList.contains('nt-modal')) cerrarModal(e.target.id);
+        });
+
+        const semaforoColor = { Verde: '#22c55e', Amarillo: '#f59e0b', Rojo: '#ef4444' };
+
+        // Diálogo de confirmación reutilizable (acciones destructivas)
+        function confirmar({ titulo, mensaje, textoBoton = 'Eliminar', accion, tipo = 'peligro' }) {
+            let modal = document.getElementById('ntConfirmar');
+            if (!modal) {
+                modal = document.createElement('div');
+                modal.id = 'ntConfirmar';
+                modal.className = 'nt-modal fixed inset-0 z-[70] items-center justify-center bg-slate-900/40 p-4';
+                modal.innerHTML = `
+                    <div class="nt-fade w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+                        <div class="flex items-start gap-3">
+                            <div id="ntConfirmarIcono" class="w-10 h-10 shrink-0 rounded-full bg-red-100 text-red-600 flex items-center justify-center text-lg">🗑</div>
+                            <div class="min-w-0">
+                                <h3 id="ntConfirmarTitulo" class="text-lg font-bold text-[#1a2a4a]"></h3>
+                                <p id="ntConfirmarMensaje" class="text-sm text-slate-600 mt-1"></p>
+                                <p id="ntConfirmarError" class="hidden mt-3 rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-xs font-semibold text-red-700"></p>
+                            </div>
+                        </div>
+                        <div class="mt-6 flex justify-end gap-2">
+                            <button type="button" id="ntConfirmarCancelar" class="px-4 py-2 rounded-lg text-sm font-semibold text-slate-600 hover:bg-slate-100">Cancelar</button>
+                            <button type="button" id="ntConfirmarOk" class="px-4 py-2 rounded-lg text-sm font-bold bg-red-100 text-red-700 hover:bg-[#ef4444] hover:text-white transition"></button>
+                        </div>
+                    </div>`;
+                document.body.appendChild(modal);
+                modal.querySelector('#ntConfirmarCancelar').addEventListener('click', () => cerrarModal('ntConfirmar'));
+            }
+            modal.querySelector('#ntConfirmarTitulo').textContent = titulo;
+            modal.querySelector('#ntConfirmarMensaje').textContent = mensaje;
+            const err = modal.querySelector('#ntConfirmarError');
+            err.classList.add('hidden');
+            const ok = modal.querySelector('#ntConfirmarOk');
+            const icono = modal.querySelector('#ntConfirmarIcono');
+            if (tipo === 'exito') {
+                icono.className = 'w-10 h-10 shrink-0 rounded-full bg-green-100 text-green-700 flex items-center justify-center text-lg'; icono.textContent = '✓';
+                ok.className = 'px-4 py-2 rounded-lg text-sm font-bold bg-[#22c55e] text-white hover:bg-green-600 transition';
+            } else {
+                icono.className = 'w-10 h-10 shrink-0 rounded-full bg-red-100 text-red-600 flex items-center justify-center text-lg'; icono.textContent = '🗑';
+                ok.className = 'px-4 py-2 rounded-lg text-sm font-bold bg-red-100 text-red-700 hover:bg-[#ef4444] hover:text-white transition';
+            }
+            ok.textContent = textoBoton;
+            ok.disabled = false;
+            ok.onclick = async () => {
+                ok.disabled = true; ok.textContent = 'Procesando…';
+                const error = await accion();
+                if (error) { err.textContent = error; err.classList.remove('hidden'); ok.disabled = false; ok.textContent = textoBoton; }
+            };
+            abrirModal('ntConfirmar');
+        }
+
+        document.addEventListener('DOMContentLoaded', mostrarToastPendiente);
+        return { toast, toastDespues, api, erroresDe, escapar, num, abrirModal, cerrarModal, confirmar, semaforoColor };
+    })();
+</script>

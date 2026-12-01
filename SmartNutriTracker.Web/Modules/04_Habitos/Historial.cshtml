@@ -1,0 +1,199 @@
+@page "/Modules/04_Habitos/Historial"
+@model SmartNutriTracker.Web.Modules.Habitos.HistorialModel
+@{
+    Layout = "/Pages/Shared/_Layout.cshtml";
+    var hst = Model.Historial;
+    var m = hst.Metas;
+    ViewData["Title"] = Model.EsEstudiante ? "Mi historial de hábitos" : $"Historial de hábitos de {hst.Estudiante}";
+    var cultura = new System.Globalization.CultureInfo("es-BO");
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
+    var rutaDia = Model.EsEstudiante ? "/Modules/04_Habitos/Dia?" : $"/Modules/04_Habitos/Dia?perfilId={Model.PerfilId}&";
+    var rutaHist = Model.EsEstudiante ? "/Modules/04_Habitos/Historial?" : $"/Modules/04_Habitos/Historial?perfilId={Model.PerfilId}&";
+    var orden = hst.Registros.OrderBy(r => r.Fecha).ToList();
+    var editable = !Model.EsEstudiante;
+}
+
+<div class="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-4 mb-6">
+    <div>
+        <p class="text-[11px] font-bold text-teal-700">MÓDULO 04 · HU-21 · HISTORIAL DE HÁBITOS</p>
+        @if (!Model.EsEstudiante)
+        {
+            <p class="text-xs text-slate-500 mt-1"><a href="/Modules/04_Habitos" class="hover:underline">Hábitos diarios</a> / @hst.Estudiante</p>
+        }
+        <h1 class="text-3xl font-extrabold text-[#1a2a4a] mt-1">@(Model.EsEstudiante ? "Mi historial de hábitos" : hst.Estudiante)</h1>
+        <p class="text-sm text-slate-500 mt-1">@hst.Curso · últimos @hst.Dias días. Compara tu última semana con la anterior para ver si mejoras.</p>
+    </div>
+    <div class="flex gap-2">
+        @foreach (var nd in new[] { 7, 30, 90 })
+        {
+            <a href="@(rutaHist)dias=@nd" class="px-3 py-2 rounded-lg text-sm font-semibold border @(hst.Dias == nd ? "bg-[#1a2a4a] text-white border-[#1a2a4a]" : "border-slate-300 bg-white hover:bg-slate-50")">@nd días</a>
+        }
+        <a href="@(rutaDia)fecha=@DateTime.Today.ToString("yyyy-MM-dd")" class="px-4 py-2 rounded-lg text-sm font-bold bg-teal-600 text-white hover:bg-teal-700">@(Model.EsEstudiante ? "Registrar hoy" : "Ver o corregir hoy")</a>
+    </div>
+</div>
+
+@if (!string.IsNullOrEmpty(Model.Mensaje)) { <div role="status" class="mb-5 p-3.5 rounded-xl border bg-emerald-50 border-emerald-200 text-emerald-800 text-sm" id="mensajeOk">@Model.Mensaje</div> }
+@if (!string.IsNullOrEmpty(Model.Error)) { <div role="alert" class="mb-5 p-3.5 rounded-xl border bg-red-50 border-red-200 text-red-800 text-sm" id="mensajeError">@Model.Error</div> }
+
+@* ---------------- Resumen ---------------- *@
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+    <div class="bg-white rounded-xl border border-slate-200 p-4">
+        <p class="text-xs text-slate-500">Tendencia general</p>
+        <div class="mt-2" id="tendenciaGeneral"><partial name="/Modules/04_Habitos/Shared/_Tendencia.cshtml" model="hst.TendenciaGeneral" /></div>
+        <p class="text-[11px] text-slate-400 mt-2">Última semana vs. la anterior</p>
+    </div>
+    <div class="bg-white rounded-xl border border-slate-200 p-4">
+        <p class="text-xs text-slate-500">Puntaje promedio (7 días)</p>
+        <p class="text-3xl font-extrabold text-slate-900 mt-1" id="puntajePromedio">@(hst.PuntajePromedio?.ToString("0") ?? "—")</p>
+    </div>
+    <div class="bg-white rounded-xl border border-slate-200 p-4">
+        <p class="text-xs text-slate-500">Días registrados</p>
+        <p class="text-3xl font-extrabold text-slate-900 mt-1">@hst.DiasRegistrados<span class="text-base text-slate-400">/@hst.Dias</span></p>
+    </div>
+    <div class="bg-white rounded-xl border border-slate-200 p-4">
+        <p class="text-xs text-slate-500">Racha actual</p>
+        <p class="text-3xl font-extrabold text-slate-900 mt-1" id="racha">@hst.RachaActual <span class="text-base text-slate-400">días</span></p>
+    </div>
+</div>
+
+<div class="grid lg:grid-cols-[1.4fr_1fr] gap-6">
+    @* ---------------- Gráfico del puntaje ---------------- *@
+    <section class="bg-white rounded-2xl border border-slate-200 p-6">
+        <h2 class="text-lg font-extrabold text-slate-900">Puntaje por día</h2>
+        <p class="text-xs text-slate-500 mb-4">Porcentaje de metas cumplidas cada día. Los días sin barra no tienen registro.</p>
+        @{
+            var ancho = 600.0; var alto = 180.0; var n = Math.Max(1, orden.Count); var paso = ancho / n; var barra = Math.Max(2, paso * 0.7);
+        }
+        <svg viewBox="0 0 @ancho.ToString(inv) @((alto + 22).ToString(inv))" class="w-full h-56" role="img" aria-label="Gráfico del puntaje diario" id="graficoPuntaje">
+            @foreach (var y in new[] { 25, 50, 75, 100 })
+            {
+                var yy = alto - alto * y / 100.0;
+                <line x1="0" x2="@ancho.ToString(inv)" y1="@yy.ToString(inv)" y2="@yy.ToString(inv)" stroke="#f1f5f9" />
+                @Html.Raw($"<text x=\"2\" y=\"{(yy - 2).ToString(inv)}\" font-size=\"9\" fill=\"#94a3b8\">{y}</text>")
+            }
+            @for (var i = 0; i < orden.Count; i++)
+            {
+                var r = orden[i];
+                var x = i * paso + (paso - barra) / 2;
+                if (r.Puntaje is int p)
+                {
+                    var hgt = Math.Max(3, alto * p / 100.0);
+                    var color = p >= 75 ? "#10b981" : p >= 50 ? "#f59e0b" : "#f87171";
+                    <rect x="@x.ToString(inv)" y="@((alto - hgt).ToString(inv))" width="@barra.ToString(inv)" height="@hgt.ToString(inv)" rx="2" fill="@color"><title>@r.Fecha.ToString("dd/MM"): @p puntos</title></rect>
+                }
+                @if (orden.Count <= 31 && (i % Math.Max(1, orden.Count / 10) == 0 || i == orden.Count - 1))
+                {
+                    @Html.Raw($"<text x=\"{(x + barra / 2).ToString(inv)}\" y=\"{(alto + 14).ToString(inv)}\" font-size=\"9\" fill=\"#64748b\" text-anchor=\"middle\">{r.Fecha:dd/MM}</text>")
+                }
+            }
+        </svg>
+    </section>
+
+    @* ---------------- Tendencias por indicador ---------------- *@
+    <section class="bg-white rounded-2xl border border-slate-200 p-6">
+        <h2 class="text-lg font-extrabold text-slate-900">¿Mejoras o retrocedes?</h2>
+        <p class="text-xs text-slate-500 mb-3">Promedio de los últimos 7 días comparado con los 7 anteriores.</p>
+        <ul class="divide-y divide-slate-100" id="listaTendencias">
+            @foreach (var t in hst.Tendencias)
+            {
+                <li class="py-2.5 flex items-center gap-3 text-sm">
+                    <span class="w-6 text-center">@t.Icono</span>
+                    <span class="flex-1 font-semibold text-slate-800">@t.Indicador</span>
+                    <span class="text-xs text-slate-500 text-right">@(t.Actual?.ToString("0.#") ?? "—") @t.Unidad<span class="block text-[10px] text-slate-400">antes: @(t.Anterior?.ToString("0.#") ?? "—")</span></span>
+                    <partial name="/Modules/04_Habitos/Shared/_Tendencia.cshtml" model="t.Estado" />
+                </li>
+            }
+        </ul>
+    </section>
+</div>
+
+@* ---------------- Metas (las asigna el nutricionista) ---------------- *@
+<section class="bg-white rounded-2xl border border-slate-200 p-6 mt-6 scroll-mt-6" id="metas">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+            <h2 class="text-lg font-extrabold text-slate-900">Metas diarias</h2>
+            <p class="text-xs text-slate-500">@(m.Personalizadas ? $"Asignadas por {m.AsignadoPor} el {m.FechaActualizacion:dd/MM/yyyy}." : "Recomendadas para la edad del estudiante (aún no hay metas personalizadas).")@(editable ? "" : " Solo tu nutricionista puede cambiarlas.")</p>
+        </div>
+        @if (editable && m.Personalizadas)
+        {
+            <form method="post" asp-page-handler="RestablecerMetas" asp-route-perfilId="@Model.PerfilId">
+                <button class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 bg-white hover:bg-slate-50">Volver a las recomendadas</button>
+            </form>
+        }
+    </div>
+    <form method="post" asp-page-handler="Metas" asp-route-perfilId="@Model.PerfilId" class="mt-4" id="formMetas">
+        <div class="grid sm:grid-cols-3 lg:grid-cols-6 gap-4">
+            @{
+                var campos = new (string Id, string Nombre, string Etiqueta, string Valor, string Min, string Max, string Paso)[]
+                {
+                    ("agua", "Metas.VasosAguaMin", "💧 Agua (vasos, mín.)", m.VasosAguaMin.ToString(), "1", "20", "1"),
+                    ("sueno", "Metas.HorasSuenoMin", "😴 Sueño (h, mín.)", m.HorasSuenoMin.ToString(inv), "4", "16", "0.5"),
+                    ("actividad", "Metas.MinutosActividadMin", "🏃 Actividad (min, mín.)", m.MinutosActividadMin.ToString(), "10", "300", "5"),
+                    ("frutas", "Metas.PorcionesFrutasVerdurasMin", "🥦 Frutas y verduras (mín.)", m.PorcionesFrutasVerdurasMin.ToString(), "1", "12", "1"),
+                    ("pantalla", "Metas.HorasPantallaMax", "📱 Pantalla (h, máx.)", m.HorasPantallaMax.ToString(inv), "0", "12", "0.5"),
+                    ("bebidas", "Metas.BebidasAzucaradasMax", "🥤 Bebidas azucaradas (máx.)", m.BebidasAzucaradasMax.ToString(), "0", "10", "1")
+                };
+            }
+            @foreach (var c in campos)
+            {
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1" for="meta_@c.Id">@c.Etiqueta</label>
+                    <input id="meta_@c.Id" name="@c.Nombre" type="number" value="@c.Valor" min="@c.Min" max="@c.Max" step="@c.Paso" @(editable ? "" : "disabled") class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+                </div>
+            }
+            <div class="sm:col-span-3 lg:col-span-6">
+                <label class="block text-xs font-bold text-slate-700 mb-1" for="indicaciones">Indicaciones para el estudiante</label>
+                <textarea id="indicaciones" name="Metas.Indicaciones" maxlength="300" rows="2" @(editable ? "" : "disabled") class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" placeholder="@(editable ? "Ej.: lleva una botella de agua al colegio; cambia la gaseosa por agua o fruta." : "Tu nutricionista aún no dejó indicaciones.")">@m.Indicaciones</textarea>
+            </div>
+        </div>
+        @if (editable)
+        {
+            <div class="mt-4 text-right"><button class="px-5 py-2.5 rounded-lg text-sm font-bold bg-teal-600 text-white hover:bg-teal-700" id="btnGuardarMetas">Guardar metas</button></div>
+        }
+    </form>
+</section>
+
+@* ---------------- Tabla de días ---------------- *@
+<section class="bg-white rounded-2xl border border-slate-200 mt-6 overflow-x-auto">
+    <table class="w-full text-sm" id="tablaHistorial">
+        <thead>
+            <tr class="bg-slate-50 text-slate-500 text-[11px] uppercase tracking-wider border-b border-slate-200">
+                <th class="text-left font-bold px-4 py-3">Día</th>
+                <th class="text-center font-bold px-3 py-3">💧 Agua</th>
+                <th class="text-center font-bold px-3 py-3">😴 Sueño</th>
+                <th class="text-center font-bold px-3 py-3">🏃 Actividad</th>
+                <th class="text-center font-bold px-3 py-3">🥦 Fr./verd.</th>
+                <th class="text-center font-bold px-3 py-3">📱 Pantalla</th>
+                <th class="text-center font-bold px-3 py-3">🍳 Desayuno</th>
+                <th class="text-center font-bold px-3 py-3">Kcal</th>
+                <th class="text-center font-bold px-3 py-3">Puntaje</th>
+                <th class="px-3 py-3"></th>
+            </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+            @foreach (var r in hst.Registros)
+            {
+                <tr class="@(r.Registrado ? "" : "text-slate-400")">
+                    <td class="px-4 py-2.5 capitalize whitespace-nowrap">@r.Fecha.ToString("ddd dd/MM", cultura)</td>
+                    @if (!r.Registrado)
+                    {
+                        <td colspan="8" class="px-3 py-2.5 text-center text-xs">Sin registro</td>
+                    }
+                    else
+                    {
+                        <td class="px-3 py-2.5 text-center">@(r.VasosAgua?.ToString() ?? "—")</td>
+                        <td class="px-3 py-2.5 text-center">@(r.HorasSueno?.ToString("0.#") ?? "—")</td>
+                        <td class="px-3 py-2.5 text-center">@(r.MinutosActividad?.ToString() ?? "—")</td>
+                        <td class="px-3 py-2.5 text-center">@(r.PorcionesFrutasVerduras?.ToString() ?? "—")</td>
+                        <td class="px-3 py-2.5 text-center">@(r.HorasPantalla?.ToString("0.#") ?? "—")</td>
+                        <td class="px-3 py-2.5 text-center">@(r.Desayuno switch { true => "Sí", false => "No", _ => "—" })</td>
+                        <td class="px-3 py-2.5 text-center">@(r.Calorias > 0 ? r.Calorias.ToString("0") : "—")</td>
+                        <td class="px-3 py-2.5 text-center font-bold">@(r.Puntaje?.ToString() ?? "—")</td>
+                    }
+                    @{ var puedeRegistrar = !Model.EsEstudiante || (DateTime.Today - r.Fecha).TotalDays <= SmartNutriTracker.Web.Modules.Habitos.Services.HabitosCalculadora.DiasEdicionEstudiante; }
+                    <td class="px-3 py-2.5 text-right"><a href="@(rutaDia)fecha=@r.Fecha.ToString("yyyy-MM-dd")" class="text-xs font-semibold text-teal-700 hover:underline">@(r.Registrado ? (puedeRegistrar ? "Ver o corregir" : "Ver") : (puedeRegistrar ? "Registrar" : ""))</a></td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</section>

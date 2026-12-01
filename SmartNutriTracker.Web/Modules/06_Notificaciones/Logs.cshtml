@@ -1,0 +1,60 @@
+@page "/Modules/06_Notificaciones/Logs"
+@model SmartNutriTracker.Web.Modules.Notificaciones.LogsModel
+@{
+    Layout = "/Pages/Shared/_Layout.cshtml";
+    ViewData["Title"] = "Logs del sistema";
+    string ChipNivel(string n) => n switch
+    {
+        "Error" or "Critical" => "bg-red-100 text-red-800",
+        "Warning" => "bg-amber-100 text-amber-800",
+        _ => "bg-slate-100 text-slate-700"
+    };
+}
+<div class="bg-white rounded-3xl p-6 lg:p-8 border border-slate-200 shadow-sm">
+    <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+        <div>
+            <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-orange-100 text-orange-800">Equipo 6 &bull; HU-29 Logs globales</span>
+            <h1 class="text-2xl font-extrabold text-slate-900 mt-2">Logs del sistema</h1>
+            <p class="text-sm text-slate-500 mt-1">Errores, advertencias y llamadas a la API de los 6 módulos. Se guardan 30 días.</p>
+        </div>
+        <a href="/Modules/06_Notificaciones" class="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 text-xs font-bold hover:bg-slate-50 shrink-0">← Centro de alertas</a>
+    </div>
+
+    <form method="get" class="mt-5 p-4 rounded-2xl bg-slate-50 border border-slate-200 flex flex-wrap gap-3 items-end" id="formFiltroLogs">
+        <div><label class="block text-xs font-semibold text-slate-600 mb-1" for="fNivel">Nivel</label>
+            <select id="fNivel" name="Filtro.Nivel" class="px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white">
+                @foreach (var (v, t) in new[] { ("", "Todos"), ("Errores", "Errores"), ("Warning", "Advertencias"), ("Information", "Información") })
+                { <option value="@v" selected="@(Model.Filtro.Nivel == v || (v == "" && string.IsNullOrEmpty(Model.Filtro.Nivel)))">@t</option> }
+            </select></div>
+        <div class="flex-1 min-w-[200px]"><label class="block text-xs font-semibold text-slate-600 mb-1" for="fTexto">Buscar</label>
+            <input id="fTexto" name="Filtro.Texto" value="@Model.Filtro.Texto" placeholder="Ruta, usuario o mensaje" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" /></div>
+        <label class="flex items-center gap-2 text-sm text-slate-700 pb-2"><input type="checkbox" name="Filtro.SoloApi" value="true" checked="@Model.Filtro.SoloApi" /> Solo API</label>
+        <button class="px-4 py-2.5 rounded-lg text-sm font-bold bg-[#059669] text-white hover:bg-[#047857]" id="btnFiltrar">Filtrar</button>
+    </form>
+
+    <div class="mt-5 overflow-x-auto">
+        <table class="w-full text-sm" id="tablaLogs">
+            <thead><tr class="text-left text-[11px] uppercase tracking-wider text-slate-500 border-b border-slate-200">
+                <th class="py-2 pr-3">Fecha</th><th class="py-2 pr-3">Nivel</th><th class="py-2 pr-3">Mensaje</th><th class="py-2 pr-3">Código</th><th class="py-2 pr-3">ms</th><th class="py-2">Usuario</th>
+            </tr></thead>
+            <tbody>
+            @if (Model.Logs.Count == 0) { <tr><td colspan="6" class="py-6 text-center text-slate-500">Sin registros para este filtro.</td></tr> }
+            @foreach (var l in Model.Logs)
+            {
+                <tr class="border-b border-slate-100 align-top fila-log">
+                    <td class="py-2 pr-3 whitespace-nowrap text-xs text-slate-500">@l.Fecha.ToString("dd/MM HH:mm:ss")</td>
+                    <td class="py-2 pr-3"><span class="px-2 py-0.5 rounded-md text-[11px] font-bold @ChipNivel(l.Nivel)">@l.Nivel</span></td>
+                    <td class="py-2 pr-3">
+                        <p class="text-slate-800 break-all">@l.Mensaje</p>
+                        <p class="text-[11px] text-slate-400">@l.Categoria@(l.TraceId != null ? " · " + l.TraceId : "")</p>
+                        @if (!string.IsNullOrEmpty(l.Excepcion)) { <details class="mt-1"><summary class="text-xs text-red-700 cursor-pointer">Ver excepción</summary><pre class="text-[11px] whitespace-pre-wrap text-slate-600 mt-1">@l.Excepcion</pre></details> }
+                    </td>
+                    <td class="py-2 pr-3 text-xs">@l.CodigoEstado</td>
+                    <td class="py-2 pr-3 text-xs">@l.DuracionMs</td>
+                    <td class="py-2 text-xs text-slate-600">@l.Usuario</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>

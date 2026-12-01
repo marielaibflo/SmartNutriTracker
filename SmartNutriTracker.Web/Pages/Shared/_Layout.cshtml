@@ -1,0 +1,242 @@
+@using System.Security.Claims
+@using Microsoft.EntityFrameworkCore
+@inject SmartNutriTracker.Web.Core.Data.AppDbContext Db
+@functions {
+    // Estilos únicos del menú lateral: un solo tipo de enlace, secciones y contadores.
+    private static string MenuClase(bool activo) =>
+        "flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-semibold transition " +
+        (activo ? "bg-[#059669] text-white shadow-sm" : "text-slate-700 hover:bg-slate-100");
+    private const string SeccionClase = "px-3 pt-5 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400";
+    private const string ContadorClase = "px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-600";
+}
+@{
+    var nombreUsuario = User.Identity?.Name ?? "Usuario Innovare";
+    var rolActual = User.FindFirst(ClaimTypes.Role)?.Value ?? "Estudiante";
+    var equipoAsignado = User.FindFirst("EquipoAsignado")?.Value ?? "Equipo General";
+    var rutaActual = Context.Request.Path.Value ?? "";
+    // Equipo 6: notificaciones sin leer del usuario para la campana 🔔.
+    var notificacionesSinLeer = 0;
+    if (int.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var idUsuarioActual))
+    {
+        try { notificacionesSinLeer = await Db.Notificaciones.CountAsync(n => n.UsuarioId == idUsuarioActual && !n.Leida); }
+        catch { notificacionesSinLeer = 0; }
+    }
+}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] - SmartNutriTracker</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <style>
+        body {
+            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+        }
+    </style>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-800 flex flex-col lg:flex-row">
+
+    <!-- BARRA LATERAL (SIDEBAR DE MÓDULOS POR ROL) -->
+    <aside class="w-full lg:w-72 bg-white border-b lg:border-b-0 lg:border-r border-slate-200 flex flex-col justify-between shrink-0">
+        <div class="p-5">
+            <!-- Logo SmartNutriTracker -->
+            <a href="/Dashboard" class="flex items-center gap-3 pb-5 border-b border-slate-100">
+                <div class="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center shadow-sm">
+                    <span class="text-xl">🌱</span>
+                </div>
+                <div>
+                    <span class="text-lg font-extrabold text-[#059669] tracking-tight block leading-none">
+                        SmartNutriTracker
+                    </span>
+                    <span class="text-xs font-medium text-slate-500">
+                        Colegio "Innovare"
+                    </span>
+                </div>
+            </a>
+
+            <!-- Tarjeta de sesión activa -->
+            <div class="mt-4 p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200/70">
+                <a href="/Account/MiPerfil" class="flex items-center gap-2.5 mb-2 group" title="Mi perfil y foto">
+                    <img src="/api/usuarios/@(User.FindFirst(ClaimTypes.NameIdentifier)?.Value)/foto" alt="Mi foto de perfil"
+                         class="w-10 h-10 rounded-full object-cover ring-2 ring-white shadow-sm bg-slate-100" />
+                    <span class="text-[11px] font-semibold text-emerald-700 group-hover:underline">Mi perfil</span>
+                </a>
+                <a href="/Modules/06_Notificaciones" id="campanaNotificaciones" title="Alertas y recordatorios"
+                   class="float-right -mt-12 relative w-9 h-9 rounded-full bg-white border border-emerald-200 flex items-center justify-center hover:bg-emerald-100 transition">
+                    <span class="text-base">🔔</span>
+                    @if (notificacionesSinLeer > 0)
+                    {
+                        <span class="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center" id="contadorCampana">@(notificacionesSinLeer > 99 ? "99+" : notificacionesSinLeer.ToString())</span>
+                    }
+                </a>
+                <p class="text-xs font-extrabold text-slate-900 truncate">@nombreUsuario</p>
+                <div class="flex items-center justify-between mt-1">
+                    <span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-[#059669] text-white">
+                        Rol: @rolActual
+                    </span>
+                    <span class="text-[11px] font-semibold text-emerald-800 truncate ml-2">
+                        @equipoAsignado
+                    </span>
+                </div>
+            </div>
+
+            <!-- Navegación Dinámica por Rol hacia los 6 Módulos -->
+            <nav class="mt-5 space-y-0.5" aria-label="Menú principal">
+                @{
+                    var esAdmin = User.IsInRole("Admin");
+                    // El Médico tiene las mismas funciones que el Nutricionista.
+                    var esNutri = User.IsInRole("Nutricionista") || User.IsInRole("Médico");
+                    var esEst = User.IsInRole("Estudiante");
+                    var esDocente = User.IsInRole("Docente");
+                    var esMedico = User.IsInRole("Médico");
+                    int? totalEstudiantes = null, pendientes = null, derivacionesPendientes = null;
+                    if (esNutri || esAdmin)
+                    {
+                        // Contadores del menú: estudiantes y evaluaciones por hacer (sin evaluación o en borrador).
+                        totalEstudiantes = await Db.PerfilesEstudiantes.CountAsync();
+                        pendientes = await Db.PerfilesEstudiantes.CountAsync(p =>
+                            !Db.EvaluacionesNutricionales.Any(e => e.PerfilEstudianteId == p.Id) ||
+                            Db.EvaluacionesNutricionales.Any(e => e.PerfilEstudianteId == p.Id && e.Estado == "Borrador"));
+                        try { derivacionesPendientes = await Db.DerivacionesMedicas.CountAsync(d => d.Estado == "Pendiente"); } catch { derivacionesPendientes = 0; }
+                    }
+                }
+
+                <a href="@(esEst ? "/Modules/03_Alimentos/MiNutricion" : "/Dashboard")" class="@MenuClase(esEst ? rutaActual.EndsWith("/MiNutricion") : rutaActual.StartsWith("/Dashboard", StringComparison.OrdinalIgnoreCase))"><span class="w-5 text-center">🏠</span><span>Inicio</span></a>
+
+                @* ---- Módulos de los otros equipos: se mantienen como estaban ---- *@
+                @if (esAdmin || esNutri || esEst || esDocente || esMedico)
+                {
+                    <p class="@SeccionClase">Módulos por equipo</p>
+                    @if (esAdmin)
+                    {
+                        <a href="/Modules/01_Autenticacion" class="@MenuClase(rutaActual.TrimEnd('/').EndsWith("01_Autenticacion"))"><span class="w-5 text-center">🛡️</span><span>01. Autenticación (Equipo 1)</span></a>
+                    }
+                    <a href="/Modules/02_PerfilReportes" class="@MenuClase(rutaActual.Contains("02_PerfilReportes") && !rutaActual.Contains("/Registro") && !(esMedico && rutaActual.Contains("/Dashboard")))"><span class="w-5 text-center">📋</span><span>02. Perfil y Reportes (Equipo 2)</span></a>
+                    @if (esEst || esAdmin)
+                    {
+                        <a href="/Modules/04_Habitos" class="@MenuClase(rutaActual.TrimEnd('/').EndsWith("04_Habitos") && esEst)"><span class="w-5 text-center">🏃</span><span>04. Hábitos Diarios (Equipo 4)</span></a>
+                    }
+                    @if (esNutri || esEst || esAdmin)
+                    {
+                        <a href="/Modules/05_Recomendaciones" class="@MenuClase(false)"><span class="w-5 text-center">💡</span><span>05. Recomendaciones (Equipo 5)</span></a>
+                    }
+                    @if (esAdmin)
+                    {
+                        <a href="/Modules/06_Notificaciones" class="@MenuClase(false)"><span class="w-5 text-center">🔔</span><span>06. Notificaciones y QA (Equipo 6)</span></a>
+                    }
+                }
+
+                @if (esAdmin)
+                {
+                    <p class="@SeccionClase">Administración</p>
+                    <a href="/Modules/01_Autenticacion/Usuarios" class="@MenuClase(rutaActual.Contains("01_Autenticacion/Usuarios"))"><span class="w-5 text-center">👥</span><span>Usuarios y roles</span></a>
+                    <a href="/Modules/02_PerfilReportes/Registro" class="@MenuClase(rutaActual.Contains("02_PerfilReportes/Registro"))"><span class="w-5 text-center">➕</span><span>Registrar estudiante</span></a>
+                    <a href="/Modules/03_Alimentos/Estudiantes/Cuentas" class="@MenuClase(rutaActual.Contains("Estudiantes/Cuentas"))"><span class="w-5 text-center">🔑</span><span>Códigos de activación</span></a>
+                    <a href="/api/admin/respaldo" class="@MenuClase(false)" title="Descarga toda la base (nube) como archivo SQLite para abrirla en otra computadora"><span class="w-5 text-center">💾</span><span>Descargar copia de la base</span></a>
+                    <a href="/Modules/06_Notificaciones/Logs" class="@MenuClase(rutaActual.Contains("06_Notificaciones/Logs"))"><span class="w-5 text-center">📜</span><span>Logs del sistema</span></a>
+                }
+
+                @if (esNutri || esAdmin)
+                {
+                    var enEstudiantes = rutaActual.Contains("03_Alimentos/Estudiantes") && !rutaActual.Contains("/Cuentas");
+                    var filtro = Context.Request.Query["filtro"].ToString();
+                    <p class="@SeccionClase">Estudiantes</p>
+                    <a href="/Modules/03_Alimentos/Estudiantes" class="@MenuClase(enEstudiantes && filtro != "pendientes")"><span class="w-5 text-center">🎓</span><span class="flex-1">Lista de estudiantes</span><span class="@ContadorClase">@totalEstudiantes</span></a>
+                    <a href="/Modules/03_Alimentos/Estudiantes?filtro=pendientes" class="@MenuClase(enEstudiantes && filtro == "pendientes")"><span class="w-5 text-center">📝</span><span class="flex-1">Evaluaciones pendientes</span>@if (pendientes > 0) { <span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 text-amber-800">@pendientes</span> }</a>
+                    <a href="/Modules/04_Habitos" class="@MenuClase(rutaActual.Contains("04_Habitos"))"><span class="w-5 text-center">✅</span><span>Hábitos diarios</span></a>
+                    <a href="/Modules/03_Alimentos/Derivaciones" class="@MenuClase(rutaActual.Contains("03_Alimentos/Derivaciones"))"><span class="w-5 text-center">🩺</span><span class="flex-1">Derivaciones al médico</span>@if (derivacionesPendientes > 0) { <span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-red-100 text-red-700">@derivacionesPendientes</span> }</a>
+                    @if (esMedico)
+                    {
+                        @* Aporte del compañero: vista general del colegio (IMC, riesgo y alertas) del Módulo 02. *@
+                        <a href="/Modules/02_PerfilReportes/Dashboard" class="@MenuClase(rutaActual.Contains("02_PerfilReportes/Dashboard"))"><span class="w-5 text-center">🩺</span><span>Vista general (IMC y alertas)</span></a>
+                    }
+
+                    <p class="@SeccionClase">Alimentación</p>
+                    <a href="/Modules/03_Alimentos" class="@MenuClase(rutaActual.TrimEnd('/').EndsWith("03_Alimentos") || rutaActual.Contains("03_Alimentos/Index") || rutaActual.Contains("03_Alimentos/Alimentos"))"><span class="w-5 text-center">🍎</span><span>Catálogo de alimentos</span></a>
+                    <a href="/Modules/03_Alimentos/Menus" class="@MenuClase(rutaActual.Contains("03_Alimentos/Menus") && !rutaActual.Contains("/Crear") && !rutaActual.Contains("/PlanSemanal"))"><span class="w-5 text-center">🍽️</span><span>Menús</span></a>
+                    <a href="/Modules/03_Alimentos/Menus/Crear" class="@MenuClase(rutaActual.Contains("03_Alimentos/Menus/Crear"))"><span class="w-5 text-center">＋</span><span>Nuevo menú</span></a>
+                    <a href="/Modules/03_Alimentos/Menus/PlanSemanal" class="@MenuClase(rutaActual.Contains("Menus/PlanSemanal"))"><span class="w-5 text-center">📅</span><span>Plan semanal</span></a>
+                    <a href="/Modules/05_Recomendaciones" class="@MenuClase(rutaActual.Contains("05_Recomendaciones"))"><span class="w-5 text-center">💡</span><span>Recomendar menú</span></a>
+                }
+
+                @if (esEst)
+                {
+                    <p class="@SeccionClase">Mi nutrición</p>
+                    <a href="/Modules/03_Alimentos/MiNutricion#diagnostico" class="@MenuClase(false)"><span class="w-5 text-center">🩺</span><span>Mi diagnóstico</span></a>
+                    <a href="/Modules/04_Habitos/Dia" class="@MenuClase(rutaActual.Contains("04_Habitos/Dia"))"><span class="w-5 text-center">✅</span><span>Mis hábitos de hoy</span></a>
+                    <a href="/Modules/04_Habitos/Historial" class="@MenuClase(rutaActual.Contains("04_Habitos/Historial"))"><span class="w-5 text-center">📊</span><span>Historial de hábitos</span></a>
+                    <a href="/Modules/03_Alimentos/MiNutricion#menus" class="@MenuClase(rutaActual.Contains("03_Alimentos/Menus/Detalle"))"><span class="w-5 text-center">🍽️</span><span>Mis menús</span></a>
+                    <a href="/Modules/03_Alimentos/Menus/PlanSemanal" class="@MenuClase(rutaActual.Contains("Menus/PlanSemanal"))"><span class="w-5 text-center">📅</span><span>Mi plan semanal</span></a>
+                    <a href="/Modules/03_Alimentos/MiNutricion#comentarios" class="@MenuClase(false)"><span class="w-5 text-center">💬</span><span>Escribir a mi nutricionista</span></a>
+                    <a href="/Modules/05_Recomendaciones" class="@MenuClase(rutaActual.Contains("05_Recomendaciones"))"><span class="w-5 text-center">💡</span><span>Menú recomendado</span></a>
+                    <a href="/Modules/03_Alimentos/MiNutricion#historial" class="@MenuClase(false)"><span class="w-5 text-center">📈</span><span>Mi progreso</span></a>
+                }
+
+                <p class="@SeccionClase">Mi cuenta</p>
+                <a href="/Modules/06_Notificaciones" class="@MenuClase(rutaActual.TrimEnd('/').EndsWith("06_Notificaciones"))"><span class="w-5 text-center">🔔</span><span class="flex-1">Alertas y recordatorios</span>@if (notificacionesSinLeer > 0) { <span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-red-100 text-red-700">@notificacionesSinLeer</span> }</a>
+                <a href="/Account/MiPerfil" class="@MenuClase(rutaActual.StartsWith("/Account/MiPerfil"))"><span class="w-5 text-center">👤</span><span>Mi perfil</span></a>
+                <a href="/Account/CambiarPassword" class="@MenuClase(rutaActual.StartsWith("/Account/CambiarPassword"))"><span class="w-5 text-center">🔒</span><span>Cambiar contraseña</span></a>
+            </nav>
+        </div>
+
+        <!-- Pie de Barra Lateral: Swagger + Cerrar Sesión -->
+        <div class="p-5 border-t border-slate-100 space-y-2.5">
+            @{
+                var modoBd = SmartNutriTracker.Web.Core.Data.EstadoBaseDatos.Modo;
+                var ultimaCopia = SmartNutriTracker.Web.Core.Data.EstadoBaseDatos.UltimaCopia;
+            }
+            <p class="text-[11px] text-slate-500 text-center" id="estadoBaseDatos">
+                @if (modoBd == "Nube")
+                {
+                    <span class="inline-block w-2 h-2 rounded-full bg-emerald-500 mr-1"></span><span>Nube (Supabase)</span>
+                    <span class="block text-slate-400">@(ultimaCopia is null ? "Copia local pendiente" : $"Copia local: {ultimaCopia:dd/MM HH:mm}")</span>
+                }
+                else if (modoBd == "SinConexion")
+                {
+                    <span class="inline-block w-2 h-2 rounded-full bg-amber-500 mr-1"></span><span>Sin conexión · copia local</span>
+                }
+                else
+                {
+                    <span class="inline-block w-2 h-2 rounded-full bg-slate-400 mr-1"></span><span>Base local</span>
+                }
+            </p>
+            <a href="/swagger" target="_blank"
+               class="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 transition">
+                <span>⚡ Swagger UI (API REST)</span>
+            </a>
+
+            <form method="post" action="/Account/Logout">
+                @Html.AntiForgeryToken()
+                <button type="submit"
+                        class="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold bg-red-50 text-red-700 border border-red-200 hover:bg-red-600 hover:text-white transition">
+                    <span>Cerrar Sesión</span>
+                </button>
+            </form>
+        </div>
+    </aside>
+
+    <!-- ÁREA DE CONTENIDO PRINCIPAL -->
+    <div class="flex-1 flex flex-col min-w-0">
+        <main class="flex-1 p-6 lg:p-8 max-w-6xl w-full mx-auto">
+            @if (SmartNutriTracker.Web.Core.Data.EstadoBaseDatos.SinConexion)
+            {
+                var copia = SmartNutriTracker.Web.Core.Data.EstadoBaseDatos.UltimaCopia;
+                <div role="alert" class="mb-5 p-3.5 rounded-xl border border-amber-300 bg-amber-50 text-amber-900 text-sm" id="avisoSinConexion">
+                    <strong>Sin conexión con la nube.</strong>
+                    Estás trabajando con la copia local @(copia is null ? "(no había copia: se creó una base nueva)" : $"del {copia:dd/MM/yyyy HH:mm}").
+                    Lo que guardes ahora <strong>no se subirá a la nube</strong>. Para volver a la nube, conéctate a internet y reinicia el sistema.
+                </div>
+            }
+            @RenderBody()
+        </main>
+
+        <footer class="py-4 px-8 border-t border-slate-200 bg-white text-center text-xs text-slate-400">
+            SmartNutriTracker &bull; Colegio "Innovare" &bull; Arquitectura Modular .NET 8 para 6 Equipos de Desarrollo
+        </footer>
+    </div>
+
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>
