@@ -13,6 +13,7 @@ services:
       # Clave para firmar los tokens JWT de la API (Render la genera sola y la mantiene entre reinicios).
       - key: JwtSettings__SecretKey
         generateValue: true
-      # Panel de cuentas de prueba en el login: "false" en internet por seguridad.
+      # Panel de cuentas de prueba en el login (para la presentación del proyecto).
+      # Cámbialo a "false" cuando el sistema lo usen personas reales.
       - key: Seguridad__MostrarCuentasDemo
-        value: "false"
+        value: "true"
