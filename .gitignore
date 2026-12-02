@@ -24,3 +24,6 @@ TestResults/
 .DS_Store
 Thumbs.db
 *.log
+
+## Archivo de un solo uso para restablecer contraseñas (no se sube a GitHub)
+restablecer-admin.txt
